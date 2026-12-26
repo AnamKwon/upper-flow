@@ -1,0 +1,16 @@
+{
+  "description": "Keeps an upper-flow job going while its own finish check says it is not finished. Does nothing unless `done.py start` was run in this folder.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/upper-flow/scripts/done.py\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

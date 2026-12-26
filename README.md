@@ -1,0 +1,99 @@
+# upper-flow
+
+[한국어](README.ko.md)
+
+A plugin for Claude Code and Codex. It makes a coding agent plan, build, inspect and repair visual work in the order that stronger models were recorded to work: Blender 3D and video, rigged characters, web pages, posters.
+
+I logged runs of Opus 5.6 and GPT-6.3 Astra, wrote down what they did differently from smaller and older models, turned that into skills and small checking tools, and measured whether it helps. Several versions did not help and were thrown away. The numbers below include the parts that did not work.
+
+![The same request: Sonnet 5.6 alone, Sonnet 5.6 with the skill, Opus 5.6 alone](docs/img/jukebox-sonnet.jpg)
+
+## Install
+
+```bash
+# Claude Code
+claude plugin marketplace add AnamKwon/upper-flow
+claude plugin install upper-flow@upper-flow
+
+# Codex
+codex plugin marketplace add AnamKwon/upper-flow
+codex plugin add upper-flow@upper-flow
+```
+
+Then ask as usual and name the skill: `Use the upper-flow skill. Model an old jukebox in Blender and render a 3 second clip.`
+
+The 3D parts need Python with `bpy`, `numpy` and `Pillow`, and `ffmpeg`. Web work needs none of these.
+
+## What is in it
+
+| Skill | What it does |
+|---|---|
+| `upper-plan` | turns a short request into parts, moments and a time budget |
+| `upper-flow` | the build stage and the overall order, with references for 3D, web, pictures and code |
+| `upper-inspect` | enlarge, list defects, repair the largest first |
+| `upper-finish` | render inside the time limit, verify, hand over |
+| `upper-character` | character modelling and rigging, with `rigkit.py` |
+
+`rigkit.py` also works alone. It bends a saved rig into poses that are not in your animation and prints each fault with a remedy: torn cloth and the bone that pulls it, thighs through a coat, eyes or feet that are not attached, parts no bone moves.
+
+```bash
+python rigkit.py model.blend rigtest
+```
+
+![A coat before and after cloth_over_legs](docs/img/coat-fix.jpg)
+
+**There is a stop hook.** While a job that the skill started has not passed its own finish check, the hook asks the agent to go on, at most 6 times with a time limit and 2 times without. It does nothing in folders where the skill did not start a job. To switch it off for a job, tell the agent to run `done.py stop`.
+
+## Results
+
+Same request and same time limit, with and without the skill. Two judge models (Opus 5.6 and GPT-6.3 Astra) scored the works with names hidden, 1 to 10, four judgments per work.
+
+**3D and web**, mean of two tasks each (v0.15.1):
+
+| Model | 3D alone | 3D with skill | Web alone | Web with skill |
+|---|---|---|---|---|
+| Sonnet 5.6 | 7.1 | 8.4 | 6.3 | 8.8 |
+| GPT-6.2 Sol | 7.4 | 7.9 | 6.4 | 7.8 |
+| Opus 5.5 | 4.6 | 5.7 | 6.8 | 7.7 |
+| GPT-6.1 Terra | 5.1 | 6.4 | 4.9 | 6.7 |
+| Haiku 5.5 | 3.6 | 4.5 | 5.5 | 7.4 |
+| GPT-6 Luna | 2.8 | 4.9 | 5.3 | 6.8 |
+| *Opus 5.6 alone* | *8.6* | | *8.9* | |
+| *GPT-6.3 Astra alone* | *9.4* | | *9.0* | |
+
+**Rigged characters**, two characters (v0.21): 6 of 8 comparisons went up, mean +0.59, rigging +1.12.
+
+| Model | Grandfather | Cat cook |
+|---|---|---|
+| Sonnet 5.6 | 7.8 → 7.6 | 7.7 → 7.9 |
+| GPT-6.2 Sol | 5.0 → 6.9 | 5.7 → 6.8 |
+| Opus 5.5 | 3.7 → 5.7 | 5.1 → 6.1 |
+| Haiku 5.5 | 3.3 → 1.9 | 2.3 → 2.6 |
+
+Opus 5.6 gained on characters too (6.5 → 8.6 and 7.4 → 8.4 on the same two; below, an earlier version of the skill):
+
+![A frog detective by Opus 5.6 alone and with the skill](docs/img/frog-opus56.jpg)
+
+**A second and third pass in a new session** raised 14 of 16 works, mean +0.60. Open a new session in the same folder and paste, followed by your original request:
+
+> There is a result in this folder that was made from the request below. Look at it again with the eyes of a stranger and raise it once more.
+
+(The tested sentence was the Korean original; it is in [README.ko.md](README.ko.md).)
+
+## Where it does not help
+
+- **Opus 5.6 on web pages**: no gain (8.4 → 8.4 and 8.8 → 8.3) at twice the time.
+- **Ordinary coding**: apart from Luna, the models solved our coding tasks almost as well without it.
+- **Haiku and Luna** stay far below the large models in 3D.
+- **It costs more.** From the logs at API list prices, a run with the skill costs about 1.2 to 1.6 times as much in 3D and 2 to 5 times as much on web pages for the larger models, more for the smallest ones.
+
+## Limits of the measurements
+
+- One run per condition. The same model on the same task differed by 0.3 to 1.1 points between two runs, so trust the direction over several tasks, not single differences.
+- The judges are models, and they are the two models used as the reference.
+- "Recorded" means tool calls, visible messages and code. Nothing here copies hidden reasoning.
+- The measurements were made by copying or loading the skills directly, on macOS with CPU rendering.
+
+## License
+
+[MIT](LICENSE). Not affiliated with Anthropic or OpenAI.

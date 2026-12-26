@@ -1,0 +1,13 @@
+{
+  "name": "upper-flow",
+  "owner": {
+    "name": "AnamKwon"
+  },
+  "plugins": [
+    {
+      "name": "upper-flow",
+      "source": "./plugins/upper-flow",
+      "description": "Skills that make coding agents plan, inspect and repair visual work the way stronger models were recorded to: Blender 3D, rigged characters, web pages."
+    }
+  ]
+}
