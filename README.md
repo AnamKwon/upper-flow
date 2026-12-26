@@ -74,7 +74,9 @@ Opus 5.6 gained on characters too (6.5 → 8.6 and 7.4 → 8.4 on the same two; 
 
 ![A frog detective by Opus 5.6 alone and with the skill](docs/img/frog-opus56.jpg)
 
-**A second and third pass in a new session** raised 14 of 16 works, mean +0.60. Open a new session in the same folder and paste, followed by your original request:
+**Fable 5.2** gained on all six tasks we gave it (mean +1.01) but stayed below Opus 5.6.
+
+**A second and third pass in a new session** raised 18 of 20 works, by about 0.65 on average. After three passes Sonnet 5.6 scored above a single Opus 5.6 run on all four 3D and character tasks, at two to three times the time. Open a new session in the same folder and paste, followed by your original request:
 
 > There is a result in this folder that was made from the request below. Look at it again with the eyes of a stranger and raise it once more.
 
@@ -82,7 +84,7 @@ Opus 5.6 gained on characters too (6.5 → 8.6 and 7.4 → 8.4 on the same two; 
 
 ## Where it does not help
 
-- **Opus 5.6 on web pages**: no gain (8.4 → 8.4 and 8.8 → 8.3) at twice the time.
+- **Opus 5.6 on web pages**: no clear gain. It scored the same as one of its two solo runs and about 0.9 above the other, at twice the time.
 - **Ordinary coding**: apart from Luna, the models solved our coding tasks almost as well without it.
 - **Haiku and Luna** stay far below the large models in 3D.
 - **It costs more.** From the logs at API list prices, a run with the skill costs about 1.2 to 1.6 times as much in 3D and 2 to 5 times as much on web pages for the larger models, more for the smallest ones.
