@@ -4,6 +4,7 @@ Head check:   <blender-python> rigkit.py model.blend face.png      the head from
 Rig test:     <blender-python> rigkit.py model.blend OUTDIR        prints every fault with its remedy and writes OUTDIR/rigtest.png
 Neither changes the .blend."""
 import bpy, math, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
@@ -177,7 +178,7 @@ def _faces(P, F):
     a = np.linalg.norm(N, axis=1); return C, N / np.maximum(a, 1e-12)[:, None], a
 
 
-def poke_report(rig, H, poses=STRESS, near=.07, wide=.15, samples=24000, least=50):
+def poke_report(rig, H, poses=STRESS, near=.07, wide=.08, samples=24000, least=50):
     """{pose: [(area in cm2 at height 180, inner part, cloth)]}: faces of an inner part that the cloth covered in rest and that lie outside of it
     in the pose. Legs seen through an open front do not count. least = smaller pairs are not listed (tight layers give 5 to 40)."""
     set_pose(rig, {}); obs = visible(rig); steady(obs); R = {}
@@ -478,9 +479,41 @@ def face_sheet(rig, out, size=420):
     s = np.concatenate(tiles, 1); im = bpy.data.images.new('f', s.shape[1], s.shape[0]); im.pixels.foreach_set(s.ravel()); im.filepath_raw = out; im.file_format = 'PNG'; im.save()
 
 
+def hand_pictures(rig, out, path, size=260):
+    """Both hands close up from the palm, the back and the thumb side, in the rest pose. Reads the saved file again."""
+    bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path)); sc = bpy.context.scene; rig = [o for o in sc.objects if o.type == 'ARMATURE'][0]; set_pose(rig, {}); W = rig.matrix_world; obs = visible(rig)
+    for o in sc.objects:
+        if o.type == 'LIGHT' or (o.type in ('MESH', 'CURVE', 'SURFACE', 'FONT') and o not in obs): o.hide_render = True
+    w = bpy.data.worlds.new('h'); sc.world = w; w.use_nodes = True; n = w.node_tree.nodes['Background'].inputs; n[0].default_value = (.75, .78, .82, 1); n[1].default_value = .7
+    l = bpy.data.objects.new('h', bpy.data.lights.new('h', 'SUN')); l.data.energy = 3; sc.collection.objects.link(l); sc.timeline_markers.clear()
+    cam = bpy.data.objects.new('h', bpy.data.cameras.new('h')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.lens = 85; R = sc.render; R.engine = 'CYCLES'; sc.cycles.samples = 10; sc.cycles.use_denoising = True
+    R.resolution_x = R.resolution_y = size; R.resolution_percentage = 100; R.film_transparent = R.use_compositing = R.use_sequencer = False
+    if hasattr(R.image_settings, 'media_type'): R.image_settings.media_type = 'IMAGE'
+    R.image_settings.file_format = 'PNG'; rows = []; show = [o for o in obs if not o.hide_render]
+    for s in 'LR':
+        P = rig.pose.bones; h = P[f'hand.{s}']; a = W @ h.head; up = ((W @ h.tail) - a).normalized(); own = {h.name} | {c.name for c in h.children_recursive}; arm = own | {f'forearm.{s}'}; V = [np.array([a[:]])]
+        for o in show:                                                                     # only the hand, what it holds and the cuff
+            g = {x.index for x in o.vertex_groups if x.name in own}; q = o
+            while q and not (q.parent == rig and q.parent_type == 'BONE'): q = q.parent
+            o.hide_render = not ((q and q.parent_bone in arm) or (o.vertex_groups and o.name and any(x.name in arm for x in o.vertex_groups)))
+            if g and o.type == 'MESH':
+                c, _, _ = world_mesh(o)
+                if len(c) == len(o.data.vertices): V.append(c[[v.index for v in o.data.vertices if any(k.group in g and k.weight > .5 for k in v.groups)]])
+        V = np.concatenate([v for v in V if len(v)]); near = V[np.linalg.norm(V - np.array(a), axis=1) < 3.2 * max((W @ h.tail - a).length, 1e-6)]; c = Vector((near.min(0) + near.max(0)) / 2); r = max(float(np.linalg.norm(near.max(0) - near.min(0))) / 2, 1e-4)
+        th = next((b for b in h.children_recursive if 'thumb' in b.name.lower()), None); t = (W @ (th.tail if th else h.tail) - a) if th else Vector((0, -1, 0)); t = (t - up * t.dot(up)); t = t.normalized() if t.length > 1e-6 else up.orthogonal().normalized(); q = up.cross(t); row = []
+        cam.data.clip_start = r / 20; cam.data.clip_end = 1e5
+        for d in (q, -q, t):
+            z = d.normalized(); y = up; x = y.cross(z).normalized(); M = Matrix((x, y, z)).transposed().to_4x4(); M.translation = c + z * r * 5.4; cam.matrix_world = M; l.matrix_world = M @ Matrix.Rotation(-.6, 4, 'X') @ Matrix.Rotation(.5, 4, 'Y'); R.filepath = out + '.tmp.png'; bpy.ops.render.render(write_still=True)
+            im = bpy.data.images.load(R.filepath); px = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(px); row.append(px.reshape(size, size, 4)); bpy.data.images.remove(im); os.remove(R.filepath)
+        rows.append(np.concatenate(row, 1))
+    s = np.concatenate(rows[::-1], 0); im = bpy.data.images.new('h', s.shape[1], s.shape[0]); im.pixels.foreach_set(s.ravel()); im.filepath_raw = out; im.file_format = 'PNG'; im.save()
+
+
 def main(path, out):
     face = out.lower().endswith('.png')
     if not face: os.makedirs(out, exist_ok=True)
+    log = []
+    def say(t): log.append(t); print(t)
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path)); sc = bpy.context.scene; sc.frame_set(sc.frame_start)
     rigs = [o for o in sc.objects if o.type == 'ARMATURE']
     if len(rigs) != 1: sys.exit(f'{len(rigs)} armatures; one is needed')
@@ -488,24 +521,31 @@ def main(path, out):
     if miss: sys.exit('main bones missing: ' + ', '.join(miss))
     if face:
         face_sheet(rig, os.path.abspath(out)); print(f'Now open {out}: in all four views two eyes with irises and a mouth, nothing (hair, brim) crossing an eye, no gap between hat and head.'); return
-    body = skinned(rig); set_pose(rig, {}); Z = np.concatenate([world_mesh(o)[0][:, 2] for o in body]); H = float(np.percentile(Z, 99.8) - np.percentile(Z, .2)); bad = 0
+    import hands
+    fix = {'NO FINGERS': 'make_hand, unless the request asks for mittens', 'BROKEN FINGER': 'make_hand', 'FUSED FINGERS': 'finger roots at least 1.15 finger widths apart, or make_hand', 'FINGERS TOO LONG': 'make_hand',
+           'WRONG-SIDE HAND': 'make_hand for the right side', 'OPEN GRIP': 'grip(): a grip that lives only in keys opens in every other pose', 'PROP APART': 'grip()', 'PROP LEFT BEHIND': 'parent it to the hand bone, never to an empty'}
+    H0 = hands.hand_check(rig, (sc.frame_start, (sc.frame_start + sc.frame_end) // 2)); seen = set()
+    for f, side, t in H0:
+        if (f, side) not in seen: seen.add((f, side)); say(f'{f} {side}: {t}   <- {fix[f]}')
+    hb = len(seen); bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path)); sc = bpy.context.scene; sc.frame_set(sc.frame_start); rig = [o for o in sc.objects if o.type == 'ARMATURE'][0]
+    body = skinned(rig); set_pose(rig, {}); Z = np.concatenate([world_mesh(o)[0][:, 2] for o in body]); H = float(np.percentile(Z, 99.8) - np.percentile(Z, .2)); bad = hb
     for o in body:
         k = sum(1 for v in o.data.vertices if not any(g.weight > 0 for g in v.groups))
-        if k: bad += 1; print(f'NO WEIGHT  {o.name}: {k} points stay behind')
+        if k: bad += 1; say(f'NO WEIGHT  {o.name}: {k} points stay behind')
     def carried(o):
         while o and o != rig: o = o.parent
         return bool(o)
     for pose, R in pose_report(rig, H).items():
         for name, (n, pull) in R.items():
-            if n >= 50: bad += 1; print(f'TORN in {pose}: {name}, {n} edges, pulled by {", ".join(pull) or "?"}' + ('   <- take this bone off the part' if any(p.split(".")[0] in ('upper_arm', 'forearm', 'hand') for p in pull) and not any(w in name.lower() for w in ('arm', 'sleeve', 'hand', 'glove')) else '   <- cloth between the legs may stretch: leave it, never weaken its weights' if any(p.startswith('thigh') for p in pull) else ''))
+            if n >= 50: bad += 1; say(f'TORN in {pose}: {name}, {n} edges, pulled by {", ".join(pull) or "?"}' + ('   <- take this bone off the part' if any(p.split(".")[0] in ('upper_arm', 'forearm', 'hand') for p in pull) and not any(w in name.lower() for w in ('arm', 'sleeve', 'hand', 'glove')) else '   <- cloth between the legs may stretch: leave it, never weaken its weights' if any(p.startswith('thigh') for p in pull) else ''))
     for pose in ('sit', 'reach'):
         for b, n in bare_limbs(rig, H, POSES[pose]).items():
-            if n >= 10: bad += 1; print(f'GAP in {pose}: {n}% of {b} has nothing around it (cut joint or missing limb)')
+            if n >= 10: bad += 1; say(f'GAP in {pose}: {n}% of {b} has nothing around it (cut joint or missing limb)')
     for g, pose, a, big, b in loose_parts(rig, H)[:12]:
-        bad += 1; print(f'NOT CARRIED: {a} ({big} cm)   <- no bone moves it: bind it, or parent it to the hand bone' if pose == 'not carried' else f'LOOSE: {a} ({big} cm) is {g} cm away from the body, nearest {b}   <- wrong position, or a limb that ends too early: overlap by 0.02')
+        bad += 1; say(f'NOT CARRIED: {a} ({big} cm)   <- no bone moves it: bind it, or parent it to the hand bone' if pose == 'not carried' else f'LOOSE: {a} ({big} cm) is {g} cm away from the body, nearest {b}   <- wrong position, or a limb that ends too early: overlap by 0.02')
     set_pose(rig, {})
     for d in [d for d in detached_parts(rig) if d['gap'] >= .02 and d['size'] >= .02][:8]:
-        bad += 1; print(f"DETACHED: {d['part']} is {d['gap'] * 180:.1f} cm away from everything that leads to the body, at {d['at']}   <- wrong position")
+        bad += 1; say(f"DETACHED: {d['part']} is {d['gap'] * 180:.1f} cm away from everything that leads to the body, at {d['at']}   <- wrong position")
     def leg(name):                                                                          # does it follow mostly the legs?
         o = bpy.data.objects[name]; w = {}
         for v in o.data.vertices if o.type == 'MESH' else ():
@@ -515,7 +555,7 @@ def main(path, out):
     for pose, R in poke_report(rig, H).items():
         if R and pose != 'all':
             bad += 1; fit = any(leg(u) and not leg(c) for _, u, c in R)
-            print(f'POKE in {pose}: ' + '; '.join(f'{u} through {c}, {a} cm2' for a, u, c in R[:4]) + ('   <- a coat, skirt or robe: cloth_over_legs with it and everything sewn on it' if fit else '   <- the inner part is too wide or the outer one too tight: change the shape there'))
+            say(f'POKE in {pose}: ' + '; '.join(f'{u} through {c}, {a} cm2' for a, u, c in R[:4]) + ('   <- a coat, skirt or robe: cloth_over_legs with it and everything sewn on it' if fit else '   <- the inner part is too wide or the outer one too tight: change the shape there'))
     set_pose(rig, {})
     w = bpy.data.worlds.new('t'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.75, .78, .82, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .8
     keep = set(body) | {o for o in sc.objects if carried(o)}
@@ -532,7 +572,10 @@ def main(path, out):
             a = math.radians(az); cam.location = c + Vector((math.sin(a), -math.cos(a), .15)) * R * 4.6; cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler(); r.filepath = os.path.join(out, f'_{len(tiles)}.png'); bpy.ops.render.render(write_still=True)
             im = bpy.data.images.load(r.filepath); a4 = np.empty(300 * 400 * 4, np.float32); im.pixels.foreach_get(a4); tiles.append(a4.reshape(400, 300, 4)); bpy.data.images.remove(im); os.remove(r.filepath)
     top, low = np.concatenate(tiles[0::2], 1), np.concatenate(tiles[1::2], 1); sheet = np.concatenate([low, top], 0); im = bpy.data.images.new('s', sheet.shape[1], sheet.shape[0]); im.pixels.foreach_set(sheet.ravel()); im.filepath_raw = os.path.join(out, 'rigtest.png'); im.file_format = 'PNG'; im.save()
-    print(('%d kinds of faults. ' % bad if bad else 'No fault counted. ') + f'Now open {os.path.join(out, "rigtest.png")}: small holes in cloth, puffed armpits, a hat or shoulder piece that floats, straps left behind and props through the face are not counted here.')
+    import json
+    json.dump(dict(rigkit=1, blend=os.path.basename(path), mtime=os.path.getmtime(path), faults=log), open(os.path.join(out, 'result.json'), 'w'), ensure_ascii=False, indent=1)
+    hand_pictures(rig, os.path.join(out, 'hands.png'), path)
+    print(('%d kinds of faults. ' % bad if bad else 'No fault counted. ') + f'Now open {os.path.join(out, "hands.png")} (both hands from palm, back and thumb side) and {os.path.join(out, "rigtest.png")}: small holes in cloth, puffed armpits, a hat or shoulder piece that floats, straps left behind and props through the face are not counted here.')
 
 
 if __name__ == '__main__':

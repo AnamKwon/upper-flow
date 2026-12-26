@@ -51,6 +51,21 @@ if missing: sys.exit(f'NOT FINISHED ({clock}): missing or empty: ' + ', '.join(m
 new = max((os.path.getmtime(f) for f in g['--src']), default=0)
 stale = [f for f in g['files'] if any(x.endswith('.blend') for x in g['files']) and f not in g['--src'] and f not in g['--same'] and os.path.getmtime(f) < new - 2]
 if stale and (left is None or left > 90): sys.exit(f'NOT FINISHED ({clock}): older than its source: ' + ', '.join(stale) + '. Render again so that all files show the same version.')
+def rig():   # what the rig test said about the file that is delivered
+    import glob
+    blend = next((f for f in g['files'] + g['--src'] if f.endswith('.blend')), 'model.blend' if os.path.exists('model.blend') else None)
+    tests = [(os.path.getmtime(f), json.load(open(f))) for f in glob.glob('*/result.json') if '"rigkit"' in open(f).read()]
+    src = ''.join(open(f, errors='ignore').read() for f in glob.glob('*.py'))
+    if not blend or not (tests or 'rigkit' in src or 'upper_arm' in src): return ''
+    run = '`rigkit.py model.blend rigtest` (skill upper-character)'
+    if not tests: return f'this character has no rig test. Run {run}.'
+    t = max(tests, key=lambda x: x[0])[1]
+    if os.path.getmtime(blend) > t['mtime'] + 1: return f'the model was changed after its last rig test. Run {run} again.'
+    keep = [l.lower() for l in listed('k')]
+    todo = [x for x in t['faults'] if 'leave it' not in x and not any(x.split('   <-')[0].split(':')[0].lower() in l for l in keep)]
+    return '' if not todo else f'the rig test of this file still names {len(todo)} faults. First: ' + ' / '.join(x[:170] for x in todo[:3]) + '. Correct them, save, test again. Not seen in the clip is no reason, the rig is used in other poses. A line that is a false alarm: copy its beginning into defects.md as "- [k] TORN in sit: because ...".'
+r = rig()
+if r and (left is None or left > .12 * s['limit']): sys.exit(f'NOT FINISHED ({clock}): {r}')
 now = {f: hashlib.sha1(open(f, 'rb').read()).hexdigest() for f in g['files']}
 P = s['passes']; short = left is not None and left < .2 * s['limit']
 todo = listed(' ')

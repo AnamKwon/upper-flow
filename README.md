@@ -32,7 +32,7 @@ The 3D parts need Python with `bpy`, `numpy` and `Pillow`, and `ffmpeg`. Web wor
 | `upper-flow` | the build stage and the overall order, with references for 3D, web, pictures and code |
 | `upper-inspect` | enlarge, list defects, repair the largest first |
 | `upper-finish` | render inside the time limit, verify, hand over |
-| `upper-character` | character modelling and rigging, with `rigkit.py` |
+| `upper-character` | character modelling and rigging, with `rigkit.py` and `hands.py` |
 
 `rigkit.py` also works alone. It bends a saved rig into poses that are not in your animation and prints each fault with a remedy: torn cloth and the bone that pulls it, thighs through a coat, eyes or feet that are not attached, parts no bone moves.
 
@@ -69,6 +69,21 @@ Same request and same time limit, with and without the skill. Two judge models (
 | GPT-6.2 Sol | 5.0 → 6.9 | 5.7 → 6.8 |
 | Opus 5.5 | 3.7 → 5.7 | 5.1 → 6.1 |
 | Haiku 5.5 | 3.3 → 1.9 | 2.3 → 2.6 |
+
+**Hands** (v0.24), two new characters, both versions with the skill: 7 of 8 comparisons went up. Hands +3.38, whole work +0.91, rigging +1.00. This was the second attempt: the first version of the hand functions raised hands by 2.06 on two other characters but the whole work by only 0.38, below the bar we had set, so it was not released.
+
+| Model | Fisherwoman | Raccoon cleaner |
+|---|---|---|
+| Sonnet 5.6 | 7.5 → 8.4 | 7.7 → 8.5 |
+| GPT-6.2 Sol | 6.1 → 5.9 | 5.6 → 6.6 |
+| Opus 5.5 | 4.5 → 5.8 | 5.2 → 5.7 |
+| Haiku 5.5 | 2.2 → 4.2 | 2.3 → 3.4 |
+| *Opus 5.6 alone* | *6.7* | *7.6* |
+| *GPT-6.3 Astra alone* | *8.6* | *7.9* |
+
+![The right hand of the fisherwoman by four models, before and after](docs/img/hands-before-after.jpg)
+
+`hands.py` builds a human, cute, gloved or paw hand with finger bones and weights, closes it round a handle in the rest pose, and checks a saved file for fused, missing or wrong-side fingers and open grips. v0.24.1 also smooths the edge of paw pads; that last change was not judged.
 
 Opus 5.6 gained on characters too (6.5 → 8.6 and 7.4 → 8.4 on the same two; below, an earlier version of the skill):
 
