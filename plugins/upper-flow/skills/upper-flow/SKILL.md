@@ -21,6 +21,7 @@ Start with `python3 scripts/done.py start MINUTES` (path relative to this skill,
 References for stage 2, read the one that fits before writing:
 
 - 3D, render, animation: [references/3d.md](references/3d.md)
+- **the place itself is the subject** (background, environment, yard, street, room, landscape, no main figure): [references/scene.md](references/scene.md) first, it overrides what 3d.md and `upper-plan` say about the share of the setting; then 3d.md for materials, light and render
 - web page, UI, poster, interactive explainer: [references/web.md](references/web.md), and for its pictures [references/pictures.md](references/pictures.md)
 - code, parsers, rules, algorithms: [references/code.md](references/code.md) (plan and inspect as that file says; the other stages are for visual work)
 
