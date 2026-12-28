@@ -10,8 +10,8 @@ In the recordings most defects that judges named were visible in an image the mo
 ## 1. Capture
 
 - **3D**: `views.py` (shape from six sides), `strip.py model.blend CAMERA` (the action, 12 frames on one sheet), `framing.py` (what is cut, mirrored lettering), `loose.py` (parts in the air), a quick still at full size.
-- **Web**: `layout.py index.html`, then capture the `_layout.html` it writes at 1280, 390 and 360 wide, whole page, and again after opening the booking. It outlines collapsed margins, overlaps, cut and tiny text. Then the normal page in every state to the end of the flow.
-- **Then enlarge**: `zoom.py` on the still, on the peak frame, on the first screen, on the full phone page. Open every piece.
+- **Web**: `layout.py index.html`; it prints and outlines collapsed margins, overlaps, cut and tiny text. Then one capture script for the page and every state, all of it on boards with `board.py`, opened in one message; the order and the budget of about 15 openings are in `references/web.md` of upper-flow and go before what follows here.
+- **Then enlarge**: `zoom.py` on the still, on the peak frame. Open every piece. (Web pages: the boards are already at reading size, no `zoom.py`.)
 
 What a tool reports is not explained away. "The smoke is cut, not the ship" was written about a ship that was cut.
 

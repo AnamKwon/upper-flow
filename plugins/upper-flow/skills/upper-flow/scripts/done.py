@@ -21,7 +21,7 @@ if a[:1] == ['hook']:
     if s.get('done') or used > (lim * .8 if lim else 7200) or held >= (6 if lim else 2): os.remove(p); sys.exit()
     s['held'] = held + 1; json.dump(s, open(p, 'w'))
     left = f' {(lim - used) / 60:.0f} minutes are left.' if lim else ''
-    print(json.dumps({'decision': 'block', 'reason': f'The upper-flow job in this folder is not finished.{left} Do the next round of the skill upper-inspect: enlarge every delivered file with zoom.py, write what is wrong into defects.md (keep that file), repair it largest first, then run done.py check with the finished files. If something is still running in the background, wait for it. If the user has to answer a question first or asked you to stop, run `done.py stop` and end.'})); sys.exit()
+    print(json.dumps({'decision': 'block', 'reason': f'The upper-flow job in this folder is not finished.{left} Run done.py check with the finished files and do what it says; if it says FINISHED, end. If something is still running in the background, wait for it. If the user has to answer a question first or asked you to stop, run `done.py stop` and end.'})); sys.exit()
 if a[:1] == ['stop']:
     if os.path.exists(state): os.remove(state)
     sys.exit(print('finish check switched off'))
@@ -67,15 +67,18 @@ def rig():   # what the rig test said about the file that is delivered
 r = rig()
 if r and (left is None or left > .12 * s['limit']): sys.exit(f'NOT FINISHED ({clock}): {r}')
 now = {f: hashlib.sha1(open(f, 'rb').read()).hexdigest() for f in g['files']}
+page = any(f.endswith(('.html', '.css', '.js')) for f in g['files'])   # a page: rounds are limited by the budget of looks in web.md, not by the clock
+if listed('x'): s['worked'] = True   # defects.md may be tidied away before the last check
 P = s['passes']; short = left is not None and left < .2 * s['limit']
 todo = listed(' ')
 if P and P[-1] == now and not short and (todo or not listed('x')): sys.exit(f'NOT FINISHED ({clock}): nothing has changed since the last check. ' + (f'{len(todo)} lines in defects.md are open, first: {todo[0][:160]}' if todo else 'There is no defects.md: do the skill upper-inspect.'))
 if P and set(P[-1]) != set(now): P.clear()   # another set of files: count its passes from the start
-quick = bool(P and s['limit'] and used - s.get('last', 0) < .08 * s['limit'])   # a pass of a minute or two is a touch-up, not a pass
+quick = bool(not page and P and s['limit'] and used - s.get('last', 0) < .08 * s['limit'])   # a pass of a minute or two is a touch-up, not a pass
 if quick: P[-1] = now
 else: P.append(now); s['last'] = used
 json.dump(s, open(state, 'w'))
-again = not short and (len(P) == 1 or bool(todo) or not listed('x') or (left is not None and left > .5 * s['limit'] and len(P) < 4))
+again = not short and len(P) < 3 and (bool(todo) or not s.get('worked')) if page else not short and (len(P) == 1 or bool(todo) or not listed('x') or (left is not None and left > .5 * s['limit'] and len(P) < 4))
+if again and page: sys.exit(f"NOT FINISHED ({clock}): " + (f'{len(todo)} lines of defects.md are open, first: {todo[0][:160]}. Repair them all in one edit, look once at a board of what changed, mark them - [x], run this check again.' if todo else 'the page has not been inspected yet. One capture script, board.py, all boards in one message, all lines into defects.md, one edit for all repairs, one second look (references/web.md). Then run this check again.'))
 if again: sys.exit(f"NOT FINISHED ({clock}): the files are complete, now do round {len(P) + 1} of the skill upper-inspect.\n" + ('That was a touch-up of a minute or two; it does not count as a pass.\n' if quick else '') + """1. Keep a copy of the current files. Enlarge them with zoom.py and open every piece as a stranger would.
 2. One line per piece in defects.md: - [ ] where | reads as | wrong because | cause | rebuild or adjust.
 3. Work off the list, largest first; touch nothing that is not on it. Compare before and after, keep only what is plainly better, mark it - [x].

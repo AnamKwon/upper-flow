@@ -110,12 +110,23 @@ Opus 5.6 gained on characters too (6.5 → 8.6 and 7.4 → 8.4 on the same two; 
 
 (The tested sentence was the Korean original; it is in [README.ko.md](README.ko.md).)
 
+**What a web page costs** (v0.34), API list prices, means of three new pages. The finish check used to send a page into more rounds as long as time was left, and every screenshot was opened by itself. Now screenshots are laid on boards, repairs are made in one edit, and the check lets go after a second look. Cost fell to 43% of v0.29 on average over twelve comparisons, the marks by 0.07; no page lost more than half a point.
+
+| Page made by | Mark | Cost |
+|---|---|---|
+| Sonnet 5.6 with skill v0.29 | 8.75 | $3.55 |
+| **Sonnet 5.6 with skill v0.34** | **8.61** | **$1.36** |
+| Opus 5.6 alone, effort high | 8.50 | $1.81 |
+| Opus 5.6 alone, effort medium | 8.17 | $1.38 |
+
+This was the second try. The first one, on three other pages, cost 58% and lost 0.11, but four pages fell by more than half a point where we had allowed three, so it was not adopted. In characters Sonnet 5.6 with the skill cost about half of Opus 5.6 alone on the same 13 tasks ($1.92 and $3.68) and scored 0.38 higher.
+
 ## Where it does not help
 
 - **Opus 5.6 on web pages**: no clear gain. It scored the same as one of its two solo runs and about 0.9 above the other, at twice the time.
 - **Ordinary coding**: apart from Luna, the models solved our coding tasks almost as well without it.
 - **Haiku and Luna** stay far below the large models in 3D.
-- **It costs more.** From the logs at API list prices, a run with the skill costs about 1.2 to 1.6 times as much in 3D and 2 to 5 times as much on web pages for the larger models, more for the smallest ones.
+- **It costs more.** From the logs at API list prices, a run with the skill costs about 1.2 to 1.6 times as much as the same model alone in 3D. On web pages it was 2 to 5 times as much up to v0.29 and is less than half of that since v0.34.
 
 ## Limits of the measurements
 

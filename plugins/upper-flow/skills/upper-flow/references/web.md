@@ -23,11 +23,17 @@ For any flow such as booking or ordering, handle: nothing selected, invalid or p
 
 Include the facts a visitor needs to decide: price, duration, place, opening hours, what is included, how to cancel.
 
-## What to look at in each round
+## What to look at, and how often
 
-- First screen and full page at 1280 and 390 wide, then 360, 820, 1024 and 1920.
-- Each interactive state after clicking it, the error state, the end of the main flow, and undoing or changing it afterwards. Put form values into a temporary copy of the page for this. Capture after the motion has settled.
-- Zoom into dense areas: labels overlapping, a word broken over lines, cut-off text, uneven baselines, empty holes, headings hidden beneath a sticky header, body text on top of a texture, a fixed bar covering content, large graphics cut off at phone width.
+Looking is the largest cost of a page: a picture once opened is paid for again on every later turn. Recorded runs of a smaller model opened 56 and 82 pictures one by one and cost half as much again as the strongest model, which opened 15 to 18 and scored the same. So:
+
+- **One capture script** takes everything in one command: the page at 1280 and 390 wide in full, and every state of the main flow (opened, chosen, error, sent, changed afterwards) at 390, form values put into a temporary copy, after the motion has settled. `python3 <upper-flow skill>/scripts/board.py b_ *.png` puts them on two to five boards at reading size. Open the boards in one message.
+- **Write all lines of `defects.md` first, then repair them all in one edit.** Do not look after each repair.
+- **The first screen is opened alone, at 1280 and at 390, in the first look and once more at the end.** Four lines in `defects.md`, always: is a large area empty that nothing explains (often the right half); is anything pressed against its neighbour (title and edge, button and band, labels on a drawing); does the main drawing read at once as the thing itself; can the name be read. Three of the four cheap pages that lost points lost them here. Then the same question about holes for each section below, such as an empty column under a calendar.
+- **What the visitor compares is there**: every service, room or course with its own price and what it includes, before the long form.
+- **Second look**: capture again, but open only a board of the strips that changed. In the same round 360, 820, 1024 and 1920 wide: let the script print `scrollWidth - innerWidth` for each and open one board of their first screens.
+- **Budget: about 15 openings for the whole page**, including the pictures you make for it; two rounds of repair. A third round only if something is broken, not to polish. Zoom into a single place only when a strip leaves a real question.
+- Look for: labels overlapping, a word broken over lines, cut-off text, uneven baselines, empty holes, headings hidden beneath a sticky header, body text on top of a texture, a fixed bar covering content, large graphics cut off at phone width.
 
 ## Posters and single images
 
