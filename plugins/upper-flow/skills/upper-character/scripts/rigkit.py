@@ -2,6 +2,7 @@
 In build.py:  sys.path.insert(0, '<this folder>'); from rigkit import bind, hand_weights, cloth_over_legs, front_open, aim_bone
 Head check:   <blender-python> rigkit.py model.blend face.png      the head from four sides in one picture
 Rig test:     <blender-python> rigkit.py model.blend OUTDIR        prints every fault with its remedy and writes OUTDIR/rigtest.png
+For multiple rigs, the OUTDIR check reports movement and pose response per armature in result.json instead of the standalone test sheet.
 Neither changes the .blend."""
 import bpy, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -71,10 +72,11 @@ def set_pose(rig, pose):
         p.matrix = W.inverted() @ Matrix.Translation(h) @ q.to_matrix().to_4x4() @ Matrix.Translation(-h) @ W @ p.matrix; up()
 
 
-def aim_bone(rig, name, d):
-    """Turn a pose bone by the smallest rotation so that it points along the world direction d. Parents before children."""
+def aim_bone(rig, name, d, *, tip=None):
+    """Aim the bone (or an attached world point) along d. Parents before children."""
     W, p = rig.matrix_world, rig.pose.bones[name]; h = W @ p.head
-    q = ((W @ p.tail) - h).normalized().rotation_difference(Vector(d).normalized())
+    end = W @ p.tail if tip is None else Vector(tip)
+    q = (end - h).normalized().rotation_difference(Vector(d).normalized())
     p.matrix = W.inverted() @ Matrix.Translation(h) @ q.to_matrix().to_4x4() @ Matrix.Translation(-h) @ W @ p.matrix; bpy.context.view_layer.update()
 
 
@@ -509,6 +511,186 @@ def hand_pictures(rig, out, path, size=260):
     s = np.concatenate(rows[::-1], 0); im = bpy.data.images.new('h', s.shape[1], s.shape[0]); im.pixels.foreach_set(s.ravel()); im.filepath_raw = out; im.file_format = 'PNG'; im.save()
 
 
+def shot_checks(sc, rigs):
+    """Inspect heads and possible actor occlusion of kinematic geometry in saved shots."""
+    from bpy_extras.object_utils import world_to_camera_view
+    from itertools import combinations
+    heads = {}
+    for rig in rigs:
+        matches = [b for b in rig.pose.bones if b.name.rsplit(':',1)[-1].casefold()=='head']
+        if len(matches)==1:
+            heads[rig] = matches[0]
+    if not rigs:
+        return []
+    frame, sub, saved = sc.frame_current, sc.frame_subframe, sc.camera
+    cuts = sorted(((m.frame,m.camera) for m in sc.timeline_markers if m.camera),
+                  key=lambda pair:pair[0])
+    start = sc.frame_start
+    first = next((c for t,c in reversed(cuts) if t<=start), cuts[0][1] if cuts else saved)
+    shots = [(start,first)]+[(t,c) for t,c in cuts if start<t<=sc.frame_end]
+    bodies = [o for o in sc.objects if o.type=='MESH' and o.rigid_body]
+    actor_meshes = {rig:[o for o in sc.objects if o.type=='MESH' and carried(rig,o)]
+                    for rig in rigs} if bodies else {}
+
+    def actor_overlaps(camera):
+        """Return rig/target pairs where actor mesh rays reach box samples first."""
+        if not bodies or not camera or camera.data.type not in ('ORTHO', 'PERSP'):
+            return []
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        camera = camera.evaluated_get(depsgraph)
+        evaluated_actors = {}
+        for rig, meshes in actor_meshes.items():
+            evaluated_actors[rig] = []
+            for mesh in meshes:
+                evaluated = mesh.evaluated_get(depsgraph)
+                if evaluated.hide_render or not evaluated.visible_camera or not evaluated.data.polygons:
+                    continue
+                matrix = evaluated.matrix_world
+                evaluated_actors[rig].append((evaluated, matrix, matrix.inverted_safe()))
+        targets = []
+        for obj in bodies:
+            evaluated = obj.evaluated_get(depsgraph)
+            if not evaluated.rigid_body.kinematic:
+                continue
+            corners = [Vector(p) for p in evaluated.bound_box]
+            if len(corners) != 8 or not all(math.isfinite(v) for p in corners for v in p):
+                continue
+            low = Vector(tuple(min(p[i] for p in corners) for i in range(3)))
+            high = Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+            # A small, fixed grid stays cheap while covering more than the centre ray.
+            points = [evaluated.matrix_world @ Vector((
+                low.x + (high.x-low.x)*x,
+                low.y + (high.y-low.y)*y,
+                low.z + (high.z-low.z)*z))
+                for x in (.25, .5, .75) for y in (.25, .5, .75) for z in (.25, .5, .75)]
+            targets.append((obj.name, points))
+        found = set()
+        camera_matrix = camera.matrix_world.normalized()
+        forward = -camera_matrix.to_3x3().col[2]
+        for target_name, points in targets:
+            for point in points:
+                view = world_to_camera_view(sc, camera, point)
+                if not (0 <= view.x <= 1 and 0 <= view.y <= 1 and
+                        camera.data.clip_start <= view.z <= camera.data.clip_end):
+                    continue
+                # Start at the near plane on the ray through this point.
+                ray = forward if camera.data.type=='ORTHO' else (point-camera_matrix.translation) / view.z
+                origin = point-ray*(view.z-camera.data.clip_start)
+                direction = ray.normalized()
+                max_distance = (point-origin).length*(1-1e-5)
+                for rig, meshes in evaluated_actors.items():
+                    pair = (rig.name, target_name)
+                    if pair in found:
+                        continue
+                    for evaluated, matrix, inverse in meshes:
+                        local_origin = inverse @ origin
+                        local_direction = inverse.to_3x3() @ direction
+                        local_scale = local_direction.length
+                        if local_scale == 0:
+                            continue
+                        hit, location, _normal, _index = evaluated.ray_cast(
+                            local_origin, local_direction / local_scale,
+                            distance=max_distance * local_scale)
+                        if hit:
+                            world_hit = matrix @ location
+                            along_ray = (world_hit - origin).dot(direction)
+                            if 0 <= along_ray < max_distance:
+                                found.add(pair)
+                                break
+        return sorted(found)
+
+    def positions(camera):
+        projected = {}
+        if not camera or camera.data.type not in ('ORTHO','PERSP'):
+            return projected
+        for rig,bone in heads.items():
+            ends = [world_to_camera_view(sc,camera,rig.matrix_world @ p) for p in (bone.head,bone.tail)]
+            inside = all(0<=v.x<=1 and 0<=v.y<=1 and camera.data.clip_start<=v.z<=camera.data.clip_end for v in ends)
+            if min(v.z for v in ends)>0:
+                projected[rig.name] = (sum(v.x for v in ends)/2,inside)
+        return projected
+    records = []
+    try:
+        for i,(lo,cam) in enumerate(shots):
+            hi = shots[i+1][0]-1 if i+1<len(shots) else sc.frame_end
+            if hi<lo or not cam or cam.data.type not in ('ORTHO','PERSP'):
+                continue
+            outside, swaps, overlap_samples = {}, [], []
+            for f in sorted({lo,(lo+hi)//2,hi}):
+                sc.frame_set(f)
+                current = positions(cam)
+                for rig in heads:
+                    if not current.get(rig.name,(0,False))[1]:
+                        outside.setdefault(rig.name,[]).append(f)
+                if f==lo and i:
+                    previous = positions(shots[i-1][1])
+                    for a,b in combinations(sorted(current.keys() & previous.keys()),2):
+                        before, after = (p[a][0]-p[b][0] for p in (previous,current))
+                        if before*after<0:
+                            swaps.append([a,b])
+                for rig_name, target_name in actor_overlaps(cam):
+                    overlap_samples.append(dict(frame=f, rig=rig_name, target=target_name))
+            records.append(dict(camera=cam.name,frames=[lo,hi],head_outside=outside,
+                                order_swaps=swaps,actor_overlap=overlap_samples))
+    finally:
+        sc.frame_set(frame,subframe=sub)
+        sc.camera = saved
+    return records
+
+
+def cast_check(path, out, sc, rigs):
+    """Probe each actor in its own hierarchy. This process never saves the scene."""
+    import json
+    from pathlib import Path
+    from mathutils import Quaternion
+    from math import radians
+    result = dict(rigkit=1, blend=os.path.basename(path), mtime=os.path.getmtime(path), actors={}, faults=[],
+                  shots=shot_checks(sc,rigs))
+    for shot in result['shots']:
+        a,b = shot['frames']
+        if shot['head_outside'] or shot['order_swaps']:
+            print(f"REVIEW F{a}-{b} {shot['camera']}: head bone outside {shot['head_outside']}, "
+                  f"left/right reversal at cut {shot['order_swaps']}. Check the same action from both sides. Intentional inserts are OK.")
+        if shot['actor_overlap']:
+            frames = sorted({sample['frame'] for sample in shot['actor_overlap']})
+            actors = sorted({sample['rig'] for sample in shot['actor_overlap']})
+            print(f"REVIEW F{a}-{b} {shot['camera']}: possible actor mesh overlap in front of kinematic geometry "
+                  f"at sampled frames {frames} ({actors}); intentional occlusion may be valid.")
+    for rig in rigs:
+        meshes = [o for o in visible(rig) if o.type=='MESH']
+        bones = [p for p in rig.pose.bones if p.bone.use_deform]
+        frames = {round(sc.frame_start+(sc.frame_end-sc.frame_start)*i/12) for i in range(13)}
+        first, moving = {}, set()
+        for f in sorted(frames):
+            sc.frame_set(f)
+            for p in bones:
+                transform = p.parent.matrix.inverted_safe() @ p.matrix if p.parent else p.matrix
+                if p.name not in first: first[p.name] = transform.copy()
+                if any(abs(x-y)>1e-4 for row,ref in zip(transform,first[p.name]) for x,y in zip(row,ref)):
+                    moving.add(p.name)
+        sc.frame_set(sc.frame_start)
+        # Probe the connection to the mesh even when the actor holds still in the clip.
+        base = {o:world_mesh(o)[0] for o in meshes}
+        for p in bones:
+            if not p.parent and len(bones)>1: continue
+            p.rotation_mode='QUATERNION'
+            p.rotation_quaternion = p.rotation_quaternion @ Quaternion((1,0,0),radians(8))
+        bpy.context.view_layer.update()
+        moved = []
+        for ob, before in base.items():
+            after = world_mesh(ob)[0]
+            if after.shape==before.shape and np.any(np.abs(after-before)>1e-5):
+                moved.append(ob.name)
+        record = dict(bones=len(bones), linked_meshes=len(meshes), moving_joints=sorted(moving), trial_moved=moved)
+        if not moved:
+            result['faults'].append('NO MESH RESPONSE '+rig.name+': inspect binding and constraints. Check a posed copy with the actual controls.')
+        result['actors'][rig.name] = record
+        print(f'{rig.name}: {len(bones)} deform bones, {len(moving)} changing joints at {len(frames)} samples, {len(moved)}/{len(meshes)} meshes responded to a test pose')
+    for fault in result['faults']: print(fault)
+    (Path(out)/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=1))
+    print('Check each performer in the movie and side strips. This sample cannot prove complete skinning, contacts or visibility.')
+
+
 def main(path, out):
     face = out.lower().endswith('.png')
     if not face: os.makedirs(out, exist_ok=True)
@@ -516,6 +698,7 @@ def main(path, out):
     def say(t): log.append(t); print(t)
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path)); sc = bpy.context.scene; sc.frame_set(sc.frame_start)
     rigs = [o for o in sc.objects if o.type == 'ARMATURE']
+    if len(rigs)>1 and not face: return cast_check(path, out, sc, rigs)
     if len(rigs) != 1: sys.exit(f'{len(rigs)} armatures; one is needed')
     rig = rigs[0]; miss = sorted(MAIN - set(rig.pose.bones.keys()))
     if miss: sys.exit('main bones missing: ' + ', '.join(miss))

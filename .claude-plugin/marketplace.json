@@ -1,5 +1,8 @@
 {
   "name": "upper-flow",
+  "metadata": {
+    "description": "Six skills for planning, creating and verifying code, websites, writing, illustrations and 3D work."
+  },
   "owner": {
     "name": "AnamKwon"
   },
@@ -7,7 +10,7 @@
     {
       "name": "upper-flow",
       "source": "./plugins/upper-flow",
-      "description": "Skills that make coding agents plan, inspect and repair visual work the way stronger models were recorded to: Blender 3D, rigged characters, web pages."
+      "description": "Plan and verify complex coding, web, Blender, illustration and writing tasks. Inspect the actual result, repair material defects and verify the final files."
     }
   ]
 }

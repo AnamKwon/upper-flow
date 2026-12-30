@@ -2,9 +2,9 @@
 
 [한국어](README.ko.md)
 
-A plugin for Claude Code and Codex. It makes a coding agent plan, build, inspect and repair visual work in the order that stronger models were recorded to work: Blender 3D and video, rigged characters, web pages, posters.
+Upper Flow is a plugin for Claude Code and Codex. Its six skills help an agent plan, build and check coding, web, Blender, illustration and writing projects. The agent opens the work, tests specific requirements and checks the files again after changes.
 
-I logged runs of Opus 5.6 and GPT-6.3 Astra, wrote down what they did differently from smaller and older models, turned that into skills and small checking tools, and measured whether it helps. Several versions did not help and were thrown away. The numbers below include the parts that did not work.
+The workflow draws on observed actions in Opus 5.6 and GPT-6.3 Astra runs. Quality gains vary by task. The [measurement notes](docs/benchmarks/README.md) include lower scores, token counts and estimated production costs.
 
 ![The same request: Sonnet 5.6 alone, Sonnet 5.6 with the skill, Opus 5.6 alone](docs/img/jukebox-sonnet.jpg)
 
@@ -20,31 +20,44 @@ codex plugin marketplace add AnamKwon/upper-flow
 codex plugin add upper-flow@upper-flow
 ```
 
-Then ask as usual and name the skill: `Use the upper-flow skill. Model an old jukebox in Blender and render a 3 second clip.`
+Try asking `Use the upper-flow plugin to model an old jukebox in Blender and render a three-second clip.`
 
-The 3D parts need Python with `bpy`, `numpy` and `Pillow`, and `ffmpeg`. Web work needs none of these.
+The 3D parts need Python with `bpy`, `numpy` and `Pillow`, and `ffmpeg`. For web tasks, give the agent access to a local browser. The hooks use Python 3.
 
 ## What is in it
 
 | Skill | What it does |
 |---|---|
 | `upper-plan` | turns a short request into parts, moments and a time budget |
-| `upper-flow` | the build stage and the overall order, with references for 3D, backgrounds, web, pictures and code |
+| `upper-flow` | the build stage and the overall order, with guidance for 3D, web, illustration, writing and code |
 | `upper-inspect` | enlarge, list defects, repair the largest first |
 | `upper-finish` | render inside the time limit, verify, hand over |
 | `upper-character` | character modelling and rigging, with `rigkit.py` and `hands.py` |
+| `upper-director` | stages action, compares cameras and checks timing and visibility |
 
 `rigkit.py` also works alone. It bends a saved rig into poses that are not in your animation and prints each fault with a remedy: torn cloth and the bone that pulls it, thighs through a coat, eyes or feet that are not attached, parts no bone moves.
 
 ```bash
-python rigkit.py model.blend rigtest
+python3 plugins/upper-flow/skills/upper-character/scripts/rigkit.py model.blend rigtest
 ```
 
 ![A coat before and after cloth_over_legs](docs/img/coat-fix.jpg)
 
-**There is a stop hook.** While a job that the skill started has not passed its own finish check, the hook asks the agent to go on, at most 6 times with a time limit and 2 times without. It does nothing in folders where the skill did not start a job. To switch it off for a job, tell the agent to run `done.py stop`.
+**Visual checks.** After `done.py start`, the plugin can suggest one early preview through a PostToolUse hook. At Stop it can request up to six more checks for a timed task, or two for an untimed task. Ask the agent to run `done.py stop` to end checks for the current folder. The hooks do not call a second model. The [example boards](docs/examples.md) contain work from earlier trials.
+
+## Measured releases
+
+With **0.42.0**, Sonnet 5.6 averaged **8.205/10** in blind web, fiction and 3D reviews. Plain Sonnet scored 7.232 and Opus 5.6 scored 8.604. Across those tasks plus code, estimated production costs were $1.608 for plain Sonnet, $2.058 with the plugin and $3.956 for plain Opus. The applied arm made 68 tool calls and Opus made 61.
+
+The previous 0.34.0 averaged 7.974 at $3.438 and led 0.42.0 on web, 8.258 to 7.854. Both judges preferred 0.42.0 across the three tasks. Each condition had one production run per task. Repeatability remains open.
+
+The 0.42.0 first submissions cost an estimated **$5.478** for Sol with the plugin across six tasks. Sol alone cost $3.545 and Astra cost $25.308. Five blind tasks averaged 7.33, 7.21 and 8.69 respectively. The sixth was a programming task. All three passed 16 of 16 checks. Each condition produced one submission per task.
+
+[Compare the runs and recalculate costs](docs/benchmarks/README.md).
 
 ## Results
+
+These historical comparisons used earlier versions and their own task sets.
 
 Same request and same time limit, with and without the skill. Two judge models (Opus 5.6 and GPT-6.3 Astra) scored the works with names hidden, 1 to 10, four judgments per work.
 

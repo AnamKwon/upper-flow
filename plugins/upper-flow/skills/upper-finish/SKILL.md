@@ -1,30 +1,20 @@
 ---
 name: upper-finish
-description: Render, export, verify and hand over visual work - Blender stills and video inside a time limit, web pages, posters. Use as stage 4 of upper-flow, when a render is too slow, stopped or needs only some frames again, or when the user asks for final output, 최종 렌더, 마무리 or 납품 확인.
+description: Render, export and verify visual work, including Blender stills and video, web pages and posters. Use for the last stage of upper-flow, interrupted renders, 최종 렌더, 마무리 and 납품 확인.
 ---
 
 # Finish
 
-Scripts are in `../upper-flow/scripts` next to this folder.
+Scripts are in `../upper-flow/scripts`.
 
 ## Rendering
 
-- Measure, then decide: `<blender-python> final.py model.blend MINUTES --video CAM --still CAM:FRAME` in the background measures this scene and picks size and samples. Size comes before samples: 768 wide with 4 denoised samples looks better than 640 with more.
-- Start it when `strip.py` shows the action you planned and the list in `defects.md` has no open line about shape. Give it half of the time that is left, not all.
-- **Meanwhile** enlarge the frames that are finished (`zoom.py frames/r_0033.png`). When you find a defect: repair the model; if it concerns only part of the clip, render only that with `--frames 27-34`; if it is in every frame and big, stop the render (`kill` with the number in `frames/_state.json`) and start again now rather than at the end.
-- Stopped or out of time: run the same command again, finished frames are kept. Check with `done.py clock`, which also says when a render has died. Do not wait for it by process name.
-- If it is still too slow: hold the camera after the action's peak, drop glass layers, small lamps and volumes. A still camera with a crisp picture beats a moving one with noise.
-- Still, video and `.blend` show the same version of the model. If time runs out for the video, undo the change in the still too.
+- Start the final render when shape, framing and action are confirmed. In Blender Python, `final.py model.blend MINUTES --video CAM --still CAM:FRAME` measures the scene and chooses settings. Use `--video @timeline` to follow saved camera cuts. A named CAM fixes one viewpoint across the film. Pass `--video-size WxH` matching the intended film aspect ratio. Unless the brief fixes the still, select a frame that explains the action and subject together. Reserve time for verification.
+- While rendering, examine the first completed frames in `frames/`. Use `done.py clock` to check progress or detect a stopped render. A playable preview may repeat frames. If `final.py` reports PREVIEW, resume on the unchanged scene with the remaining time and the same camera and dimensions. If the still is ready, pass only the video options. Verify all frames completed before delivery. Use `--frames 27-34` only when a correction is confined to that interval. A global change needs fresh frames throughout.
+- If slow, simplify costly volumes, tiny lights or layers of glass while preserving the subject. Check resolution, noise, motion and timing in the delivered file. Match the still, video, editable model and source to the same revision.
 
-## Checking what is delivered
+## Delivery
 
-- Open the saved files from a clean start: the last frame of the video, the still at full size, the page through its whole flow and back.
-- Use it as the recipient would: order two things and cancel; decode the video; count frames.
-- `python3 done.py check FILES... --src SOURCES...` says whether another round is due. When it says NOT FINISHED go back to upper-inspect. It reads `defects.md`, so that file stays until it says FINISHED.
-- Only then take out test files, `old`, `_layout.html`, `frames`, `plan.md` and `defects.md`, unless the user wants them.
-
-## Report
-
-What was made, what was checked, what is invented (names, prices, addresses), what is unfinished. Before writing it, read the sentence that would begin with "however": if it names something the request asked for, repair that first.
-
-For 3D, characters and other visual work end the report with this offer, in the user's language: a further pass in a **new session** in the same folder usually improves the result (14 of 16 recorded works, two extra passes). The sentence to paste there, followed by the original request: "지금 폴더에 아래 요청으로 만든 결과물이 있어. 처음 보는 사람 눈으로 다시 보고 한 번 더 끌어올려줘."
+1. Reopen the exported result from a clean start. Use it as the recipient would. Decode video and check frame count, inspect the final still at size, or exercise the full page journey including recovery. Keep the source and assets needed to reproduce the result.
+2. Run `python3 done.py check FILES... --src SOURCES...` in the work folder. List live page files together, e.g. `check index.html app.js style.css`. For rendered files use e.g. `check model.blend hero.png --src build.py`. Use `--same FILE` only for an older export you verified is unaffected by the edit. Follow unresolved findings through upper-inspect. If anything changes afterwards, repeat the affected checks and run the command again on the final files. A file check cannot establish visual quality or behavior.
+3. When time runs out with open issues, report incomplete work and its limits. Remove only your own disposable scratch files if appropriate. Leave user files and requested evidence intact. Report the result, what you verified, consequential assumptions and any remaining limitations. Be explicit about example data, local storage and untested features where relevant.

@@ -1,16 +1,9 @@
-# Pictures without photos
+# Original illustration
 
-Use an available image generator if the user allows it. Otherwise choose by the kind of thing:
+Use supplied assets and respect tool, source and format constraints. If images are needed and an image generator is available, choose it when appropriate. For hand-built art, match the method to the visual language.
 
-- **Bread, fruit, plants, animals, people, cloth, food, places: draw them as layered SVG** (or canvas). In 16 recorded pages of the stronger models only one, a pottery shop, came with a small compiled renderer. Rendered bread and baths of the weaker runs were called artificial or smeared.
-- **Hard, manufactured things (cups, bicycles, tools, machines)**: a render can work. `scripts/still.c` is a small path tracer (copy it with `scripts/scene_example.h`, preview at 480x300 with 24 samples); with Blender use `scripts/kit.py`. Test one object first: if the preview does not beat a drawing after ten minutes, draw. A render that runs for minutes must not hold up the page.
+- For graphic storytelling, compose with layered SVG paths or canvas. Start with the important masses of light and dark. Make the marks specific to the medium, from a cut paper edge to the stroke of a brush. Decide which surfaces deserve detail. A flat composition can work with very few colors.
+- For observed subjects, draw the structure that explains the silhouette. Set the true proportions and overlaps first. Use precise circles, ellipses and tangents for turned forms in perspective. Align rims and interior patterns to the same axes. For organic contours, draw the characteristic bends and vary repeated forms. Add directional light and cast shadows only where the style calls for them.
+- For product imagery with convincing reflections, Blender with `scripts/kit.py` or `scripts/still.c` with `scripts/scene_example.h` can help. Test one object at low resolution before committing. Compare the result to a drawing while a change is cheap.
 
-What a good drawing has, in this order:
-
-1. **The true silhouette.** Note the ratios of the real thing (length, height, where it is widest, how the ends turn) and draw the outline as one path with 12 or more points, not as an ellipse.
-2. **Construction**: what the thing is made of shows (the segments and overlaps of a croissant, the cut and the raised ear of a loaf, the crumb side).
-3. **Four or more tones of one colour**, light from one side: base, shade shape, light shape, dark contact line underneath, a few sharp highlights. Shade shapes follow the form.
-4. **Irregularity**: varied edges, a few flakes, seeds, cracks of different size. Write a small function with a random seed and use it for all items of the set, each with its own outline.
-5. One set: same light, same line, same ground for every picture on the page, each showing a different subject.
-
-Judge each picture alone at twice its size (`scripts/zoom.py`). Ask what a stranger takes it for. The run with the best page looked at its loaves enlarged, wrote "I will make both again from scratch" and did. Filters, grain and opacity do not rescue a wrong shape.
+Check a set of images for consistent style, scale, light and meaningful variation. Check a focal drawing alone as a silhouette and at twice its size (`scripts/zoom.py`). Fix the construction if it looks off before adding texture.

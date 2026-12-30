@@ -1,0 +1,14 @@
+task,title,version,total,sol,skill,astra,all_full,skill_failures
+hold61-code,스튜디오 예약 배정,,100,100,100,100,True,[]
+hold62-code,공유 자료 로더,,29,29,29,29,True,[]
+hold64-code,편집 목록,,50,50,50,50,True,[]
+hold65-code,확장 기능 설치 순서,,32,32,32,32,True,[]
+hold66-code,장비 충전함,,42,42,42,42,True,[]
+hold68-code,방송 편성표,,65,65,65,65,True,[]
+hold69-code,인쇄소 발주,,68,68,68,68,True,[]
+hold70-code,설정 공유,,65,65,65,65,True,[]
+hold71-code,퍽 충돌,,61,61,61,61,True,[]
+hold72-code,카메라 레일 스프링,,64,64,64,64,True,[]
+hold74-code,구술 기록 검색,0.41.0,76,76,76,76,True,[]
+hold75-code,가상 스크롤,0.41.0,91,91,90,91,False,"[[""fallback"", ""above""]]"
+hold77-code,화물 예약 게이트,0.42.0,16,16,16,16,True,[]

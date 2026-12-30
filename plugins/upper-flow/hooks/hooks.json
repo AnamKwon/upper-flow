@@ -1,5 +1,5 @@
 {
-  "description": "Keeps an upper-flow job going while its own finish check says it is not finished. Does nothing unless `done.py start` was run in this folder.",
+  "description": "After done.py start, offer one early visual review and check unfinished work at Stop.",
   "hooks": {
     "Stop": [
       {
@@ -8,6 +8,18 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/upper-flow/scripts/done.py\" hook",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|Write|Edit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -S \"${CLAUDE_PLUGIN_ROOT}/skills/upper-flow/scripts/done.py\" preview",
+            "timeout": 3
           }
         ]
       }

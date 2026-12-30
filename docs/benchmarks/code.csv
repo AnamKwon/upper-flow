@@ -1,0 +1,5 @@
+task,arm,passed,possible,new_tests,valid_tests,control_timeouts,detected,defects,events_sha256
+hold77-code,Sonnet,16,16,16,15,0,13,13,56e52471c9bc7523ed6c25e8191d1c7a52fd2c1eefa59768bf97f45b7df306bf
+hold77-code,Sonnet34,16,16,17,15,2,13,13,6e3e7b14c76144dcd11a196c1e71ae33e7c5c1c6c0644775ed41e89ab7e3d657
+hold77-code,Sonnet42,16,16,13,12,2,13,13,93910c7b06d434ace6560161c7bee876571d1cb25a35ad04fbce654a7853ba9b
+hold77-code,Opus,16,16,20,18,0,13,13,800e085d1a57432d04d64792c622866ff364c2b06294337b9e5637fad34c0899

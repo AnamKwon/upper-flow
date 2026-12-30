@@ -31,6 +31,17 @@ def wood(name, light, dark, size=1., axis='X', rough=.45, coat=.3, end_grain=Fal
         L(where, s.inputs[0]); L(tc.outputs['Normal'], n.inputs[0]); a.operation = 'ABSOLUTE'; g.operation = 'GREATER_THAN'; g.inputs[1].default_value = .75; L(n.outputs[i], a.inputs[0]); L(a.outputs[0], g.inputs[0])
         for q in 'XYZ': L(s.outputs[o if q == axis else axis if q == o else q], t.inputs[q])
         x = N('ShaderNodeMix'); x.data_type = 'VECTOR'; v = [k for k in x.inputs if k.type == 'VECTOR' and k.name in 'AB']; L(g.outputs[0], x.inputs[0]); L(where, v[0]); L(t.outputs[0], v[1]); where = next(k for k in x.outputs if k.type == 'VECTOR')
+    # Local object coordinates repeat exactly across boards that share a material.
+    offset = N('ShaderNodeMath'); offset.operation = 'MULTIPLY'; offset.inputs[1].default_value = 23 * size
+    L(N('ShaderNodeObjectInfo').outputs['Random'], offset.inputs[0])
+    origin = N('ShaderNodeVectorMath'); origin.operation = 'ADD'
+    L(where, origin.inputs[0]); L(offset.outputs[0], origin.inputs[1])
+    figure = N('ShaderNodeTexNoise'); figure.inputs['Scale'].default_value = 1.35 / size; figure.inputs['Detail'].default_value = 2.
+    L(origin.outputs[0], figure.inputs['Vector'])
+    bend = N('ShaderNodeVectorMath'); bend.operation = 'MULTIPLY_ADD'
+    bend.inputs[1].default_value = (.17 * size,) * 3
+    L(figure.outputs['Color'], bend.inputs[0]); L(origin.outputs[0], bend.inputs[2])
+    where = bend.outputs[0]
     def layer(along, across, detail, distort, lo, hi):
         mp = N('ShaderNodeMapping'); k = [across / size] * 3; k['XYZ'.index(axis)] = along / size; mp.inputs['Scale'].default_value = k
         n = N('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = detail; n.inputs['Distortion'].default_value = distort
@@ -44,10 +55,16 @@ def wood(name, light, dark, size=1., axis='X', rough=.45, coat=.3, end_grain=Fal
         return next(k for k in x.outputs if k.type == 'RGBA')
     mid = tuple(.5 * (a + b) for a, b in zip(light, dark))
     c = blend(layer(.35, 3, 3, 1.2, .35, .68), tuple(light), mid)          # broad figure
-    c = blend(layer(.8, 28, 4, .3, .52, .8), c, tuple(dark))               # fibres
+    fibres = layer(1.6, 34, 3, .22, .46, .74)
+    c = blend(fibres, c, tuple(dark))               # fibres
     pores = layer(3, 110, 2, 0, .62, .72); c = blend(pores, c, tuple(.6 * x for x in dark))
     L(c, p.inputs['Base Color']); b = N('ShaderNodeBump'); b.inputs['Strength'].default_value = .08; b.invert = True
+    b.inputs['Distance'].default_value = .0012 * size
     L(pores, b.inputs['Height']); L(b.outputs[0], p.inputs['Normal'])
+    sheen = N('ShaderNodeMapRange')
+    sheen.inputs['To Min'].default_value = max(.02, rough - .045)
+    sheen.inputs['To Max'].default_value = min(1., rough + .09)
+    L(fibres, sheen.inputs[0]); L(sheen.outputs[0], p.inputs['Roughness'])
     return m
 
 
@@ -161,3 +178,124 @@ def ring_of(make, count, radius, axis='Z'):
         a = 2 * math.pi * i / count; u, v = radius * math.cos(a), radius * math.sin(a)
         out.append(make(i, Vector({'X': (0, u, v), 'Y': (u, 0, v), 'Z': (u, v, 0)}[axis]), a))
     return out
+
+
+def window_light(name, target, offset, size, strength=16., roll=0., panes=1, gap=0., spread=1., color=(1.,.81,.59)):
+    """Cycles raking light. Target + offset is the source. Size & gap in scene units, roll & spread in degrees. Returns lights."""
+    from mathutils import Matrix
+    if len(target)!=3 or len(offset)!=3 or len(color)!=3 or len(size)!=2:
+        raise ValueError('Expected XYZ, XYZ, RGB and a width-height pair')
+    if type(panes) is not int or panes < 1 or not all(math.isfinite(n) for n in (*target,*offset,*color,*size,strength,roll,gap,spread)):
+        raise ValueError('Use a positive pane count and finite values')
+    source = Vector(offset)
+    w, h = size
+    strip = (h - gap * (panes-1)) / panes
+    if source.length == 0 or w <= 0 or strip <= 0 or gap < 0 or strength <= 0 or not 0 < spread <= 180:
+        raise ValueError('Offset the source, leave a positive aperture and choose positive power and spread')
+    basis = (-source).to_track_quat('-Z','Y').to_matrix() @ Matrix.Rotation(math.radians(roll), 3, 'Z')
+    lights = []
+    for i in range(panes):
+        data = bpy.data.lights.new(name, 'AREA')
+        data.shape, data.size, data.size_y = 'RECTANGLE', w, strip
+        data.color, data.spread = color, math.radians(spread)
+        data.normalize, data.energy = False, strength
+        lamp = bpy.data.objects.new(name, data)
+        bpy.context.scene.collection.objects.link(lamp)
+        lamp.location = Vector(target) + source + basis @ Vector((0, (i-(panes-1)/2)*(strip+gap), 0))
+        lamp.rotation_euler = basis.to_euler()
+        lights.append(lamp)
+    return lights
+
+
+def slow_beat(t, start, event, end, rate=.3):
+    """Local slow motion for an explanatory shot. Use one unit for all times.
+    The event and endpoints stay fixed. Playback returns to normal speed at both ends.
+    """
+    if not all(math.isfinite(x) for x in (t,start,event,end,rate)) or not start < event < end or not 0 < rate <= 1:
+        raise ValueError('Use finite times, start < event < end and 0 < rate <= 1')
+    if not start < t < end:
+        return t
+    delta = t-event
+    span = end-event if delta > 0 else event-start
+    return t-(1-rate)*delta*(1-abs(delta)/span)**2
+
+
+def push_in(wide, target, first, settle, factor=2.):
+    """Return a second camera that closes on a fixed XYZ in world space, keeping the view direction.
+    Start from the current pose of a still camera. Use the returned camera by name for the video.
+    """
+    if wide.type != 'CAMERA' or wide.data.type not in ('ORTHO', 'PERSP'):
+        raise ValueError('Use a perspective or orthographic camera')
+    if type(first) is not int or type(settle) is not int or first >= settle:
+        raise ValueError('Give two increasing frame numbers')
+    if len(target)!=3 or not all(math.isfinite(n) for n in (*target, factor)) or factor <= 1:
+        raise ValueError('Give a finite world point and magnification greater than one')
+    scene = bpy.context.scene
+    bpy.context.view_layer.update()
+    start, rotation, _ = wide.matrix_world.decompose()
+    local = rotation.inverted() @ (Vector(target) - start)
+    lens = wide.data
+    ortho = lens.type == 'ORTHO'
+    depth = -local.z if ortho else -local.z / factor
+    if not lens.clip_start < depth <= -local.z < lens.clip_end:
+        raise ValueError('Target outside camera clipping range during the move')
+    # The image centre can be off the optical axis on a shifted lens.
+    centre = sum(lens.view_frame(scene=scene), Vector()) / 4
+    if ortho:
+        centre /= factor
+        centre.z = local.z
+    else:
+        centre *= -depth / centre.z
+    end = start + rotation @ (local-centre)
+    data = lens.copy()
+    data.animation_data_clear()
+    shot = bpy.data.objects.new(wide.name+' Detail', data)
+    scene.collection.objects.link(shot)
+    shot.rotation_mode = 'QUATERNION'
+    shot.rotation_quaternion = rotation
+    for frame, position in ((first, start), (settle, end)):
+        shot.location = position
+        shot.keyframe_insert('location', frame=frame)
+        if ortho:
+            data.ortho_scale = lens.ortho_scale if frame==first else lens.ortho_scale/factor
+            data.keyframe_insert('ortho_scale', frame=frame)
+        elif data.dof.use_dof and data.dof.focus_object is None:
+            data.dof.focus_distance = lens.dof.focus_distance if frame==first else depth
+            data.keyframe_insert('dof.focus_distance', frame=frame)
+    return shot
+
+
+def _keyed_channel(owner, path, index):
+    # Actions may contain slots for other objects. Only this binding owns the channel.
+    if owner.action and owner.action_slot:
+        for layer in owner.action.layers:
+            for strip in layer.strips:
+                bag = strip.channelbag(owner.action_slot)
+                if bag and bag.fcurves.find(path, index=index):
+                    return True
+    return any(_keyed_channel(child, path, index) for child in getattr(owner, 'strips', ()))
+
+
+def link_control(obj, path, index, source, key, expression='v'):
+    """Drive one unused transform axis from a numeric object property v. Use a simple Blender expression."""
+    value = source.get(key) if isinstance(source, bpy.types.Object) and isinstance(key, str) else None
+    if type(value) not in (float, int) or not math.isfinite(value):
+        raise ValueError('Create a numeric custom property on the control object first.')
+    if type(index) is not int or index < 0:  # Blender treats -1 as every axis.
+        raise ValueError('Choose a single transform axis by index.')
+    anim = obj.animation_data
+    if anim and anim.drivers.find(path, index=index):
+        raise ValueError('This channel already has a driver.')
+    if anim and (_keyed_channel(anim, path, index) or any(
+            _keyed_channel(s, path, index) for track in anim.nla_tracks for s in track.strips)):
+        raise ValueError('This channel already has animation.')
+    curve = obj.driver_add(path, index)
+    driver = curve.driver
+    variable = driver.variables.new()
+    variable.name = 'v'
+    variable.type = 'SINGLE_PROP'
+    variable.targets[0].id = source
+    variable.targets[0].data_path = '["' + bpy.utils.escape_identifier(key) + '"]'
+    driver.type = 'SCRIPTED'
+    driver.expression = expression
+    return curve

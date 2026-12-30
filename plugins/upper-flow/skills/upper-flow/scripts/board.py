@@ -1,7 +1,34 @@
-"""Many screenshots on few pictures. Every picture you open is paid for again on each later turn; a costly run opened 82 of them for one page.
-python3 board.py OUT-PREFIX SHOT.png [SHOT.png ...]     needs ffmpeg. Long pages are cut into strips and stood side by side, phone pages at their own
-size, wide ones at 780 px; boards are 1560 x 1500. Prints what stands where. Open all boards in one message."""
+"""Compact screenshot sheets with ffmpeg.
+python3 board.py --compare OUT.png A.png B.png [C.png ...]
+  Each column shows the whole image and a blurred monochrome version.
+python3 board.py OUT-PREFIX SHOT.png [SHOT.png ...]
+  Cut long pages into overlapping strips, then compare at phone or desktop width."""
 import subprocess, sys
+
+
+def compare(dest, images):
+    if not 2 <= len(images) <= 4:
+        sys.exit('Pass 2 to 4 candidate pictures in reading order')
+    steps = []
+    cmd = ['ffmpeg', '-v', 'error', '-y']
+    for i, image in enumerate(images):
+        cmd += ['-i', image]
+        steps.extend([
+            f'[{i}:v]scale=360:400:force_original_aspect_ratio=decrease:flags=lanczos,'
+            f'format=rgb24,setsar=1,pad=372:412:(ow-iw)/2:(oh-ih)/2:0xeaeaea,split[top{i}][base{i}]',
+            f'[base{i}]format=gray,gblur=sigma=4,format=rgb24[blur{i}]',
+            f'[top{i}][blur{i}]vstack[col{i}]'])
+    cols = ''.join(f'[col{i}]' for i in range(len(images)))
+    steps.append(cols + f'hstack=inputs={len(images)}[out]')
+    subprocess.run(cmd + ['-filter_complex', ';'.join(steps), '-map', '[out]', '-frames:v', '1', dest], check=True)
+    print(dest, 'left to right:', ' | '.join(images))
+
+
+if sys.argv[1:2] == ['--compare']:
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    compare(sys.argv[2], sys.argv[3:])
+    sys.exit()
 if len(sys.argv) < 3: sys.exit(__doc__)
 pre, shots = sys.argv[1], sys.argv[2:]; H = 1500; S = []
 for f in shots:
@@ -20,4 +47,4 @@ for i, b in enumerate(boards, 1):
         g += f'[{k}:v]scale={w}:{t}:flags=lanczos,crop={w - 6}:{min(H, t - y)}:3:{y}[s{k}];[b{k}][s{k}]overlay={x}:0[b{k + 1}];'; x += w
     subprocess.run(c + ['-filter_complex', g.rstrip(';'), '-map', f'[b{len(b)}]', '-frames:v', '1', f'{pre}{i}.png'], check=True)
     print(f'{pre}{i}.png: ' + ' | '.join(f'{f} from {y * 100 // t}%' for f, w, t, y in b))
-print('Pink is empty board. Open the boards in one message and write one line per strip in defects.md before changing anything.')
+print('Pink is empty board. Compare the strips together and locate the most important defect.')

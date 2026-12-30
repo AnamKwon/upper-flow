@@ -5,15 +5,17 @@ description: Model and rig a character in Blender so that it still looks right i
 
 # Character and rig
 
+For a film with multiple performers, use [cast](cast.md) in place of the solo portrait workflow below. It includes a short armature and grounded walk API and the per-actor test.
+
 The largest difference between good and bad characters was **which bones each part may follow**, then parts in the wrong place, then the face.
 
-Lengths are for a height of 1.8. Front is -Y, up +Z, +X is the character's left (`.L`). Helpers and tests: `scripts/rigkit.py` (`bind`, `cloth_over_legs`, `front_open`, `aim_bone`) and `scripts/hands.py` (`make_hand`, `grip`, `replace_hand`).
+Lengths are for a height of 1.8. Front is -Y, up +Z, +X is the character's left (`.L`). Use C for the absolute path to [this skill’s scripts](scripts) and keep the work folder current. Helpers include `C/rigkit.py` (`bind`, `cloth_over_legs`, `front_open`, `aim_bone`) and `C/hands.py` (`make_hand`, `grip`, `replace_hand`).
 
 Time, as shares of the limit: skeleton and head by 20%, body, clothes, hands and a first rig test by 50%, corrections by 65%, then motion and render. Plan and finish as in `upper-plan` and `upper-finish`.
 
 ## 0. Head first
 
-Build skeleton, head, eyes, mouth, hair and hat before the body, bind them to `head`, save, run `<blender-python> rigkit.py model.blend face.png` and open the picture. All four views: two eyes with irises, a mouth, nothing crossing an eye. Correct it before going on. Positions in the face are head centre plus offset, never the offset alone: that left eyes at the feet. Hair ends at the hairline, the brim above the eyes. More in part 3.
+Build skeleton, head, eyes, mouth, hair and hat before the body, bind them to `head`, save, run `<blender-python> C/rigkit.py model.blend face.png` and open the picture. All four views: two eyes with irises, a mouth, nothing crossing an eye. Correct it before going on. Positions in the face are head centre plus offset, never the offset alone: that left eyes at the feet. Hair ends at the hairline, the brim above the eyes. More in part 3.
 
 ## 1. Skeleton and body
 
@@ -45,13 +47,13 @@ Never automatic weights, never a search over all bones. `bind(ob, rig, [allowed 
 ## 3. Face and hands
 
 9. The front of the head is one function y = face(x, z); nose, cheeks, sockets, chin or muzzle are bumps in it. Eyes, lids, brows and lips are thin patches 0.001 to 0.003 in front of it. No ball eyes, no stick mouth. Look from 45 degrees on both sides.
-10. **Do not model hands yourself, call `scripts/hands.py`** after arms and sleeves exist, once per side: `make_hand(rig, 'L', size=S, mat=skin)`; `style='cute', fingers=3` or `4`; `glove=True` with leather or steel as `mat` (leave it out if the arm already has a cuff). S is wrist to middle knuckle, about 0.05 of the height, more for cute. It makes the mesh, the finger bones and the weights: do not bind or remesh it. Mittens only if the request asks for them. An animal gets `pads=pink`. Fur or cloth relief on a hand stays below 0.003, more looks like plaster and hides the fingers.
+10. **Do not model hands yourself, call `C/hands.py`** after arms and sleeves exist, once per side: `make_hand(rig, 'L', size=S, mat=skin)`; `style='cute', fingers=3` or `4`; `glove=True` with leather or steel as `mat` (leave it out if the arm already has a cuff). S is wrist to middle knuckle, about 0.05 of the height, more for cute. It makes the mesh, the finger bones and the weights: do not bind or remesh it. Mittens only if the request asks for them. An animal gets `pads=pink`. Fur or cloth relief on a hand stays below 0.003, more looks like plaster and hides the fingers.
 11. **Something held**: build the prop with a straight round handle, all parts around its own origin, then `grip(rig, 'R', [handle, guard, blade])`, **the held part first**. It closes the hand in the **rest pose** and ties the prop to the hand bone. A grip that lives only in keys opens in every other pose, and a prop on an empty stays behind. Then turn wrist or arm until the prop points where you want.
 12. A free hand stays slightly open; curl single fingers with keys around their local X.
 
 ## 4. Rig test before motion. Never skip
 
-13. Save, then `<blender-python> rigkit.py model.blend rigtest`. Run it right after the first bind, not at the end. It bends the body, checks the hands and names every fault with its remedy. Correct hands, NOT CARRIED, LOOSE and DETACHED first, then POKE, then TORN.
+13. Save, then `<blender-python> C/rigkit.py model.blend rigtest`. Run it right after the first bind, not at the end. It bends the body, checks the hands and names every fault with its remedy. Correct hands, NOT CARRIED, LOOSE and DETACHED first, then POKE, then TORN.
 14. POKE counts more than TORN. "Nothing torn" is no pass: weaker weights remove TORN and push the legs through the coat. Lines that may stay: tight layers overlapping by the same number in every pose, a leg swinging back into a long cape. Write such a line in `defects.md` as `- [k] POKE in stride: because ...`.
 15. Open `hands.png` and `rigtest.png` and enlarge them for what the lines miss. A fault in one part is in every part built the same way. Correct all, **test again**. 18 of 26 recorded characters were delivered with faults their maker had read, most with the reason "not seen in the clip": the rig is used in other poses. `done.py check` does not pass while the test is missing, older than the file or still names faults. A further pass on an existing character starts with this test.
 
