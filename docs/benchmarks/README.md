@@ -81,6 +81,45 @@ All 36 combinations of six test suites with six submissions passed. The 14 failu
 
 A follow-up probe found that all six differed from the control in the same 35 of 96 scenarios when a new request coincided with a completion. The differences disappeared both when wrapping the control’s Promise and when separating the actions. The contract allowed this timing variation. The implementation scores still provide little discrimination.
 
+## When to use the plugin on Sol
+
+In the first 33 [matched tasks](sol-first.csv) from 0.38–0.40, web (6/7) and fiction (5/6) were the domains with a strict majority of improvements. We applied this selection to the [17 later tasks](codex.csv) from 0.41–0.42. The blind mean covers 14 non-code tasks. Costs cover all 17. Code counts follow tasks 74, 75 and 77.
+
+| Choice | Plugin uses | Blind mean | Code checks | Cost |
+| --- | ---: | ---: | ---: | ---: |
+| Sol | 0 | 7.123 | 76 · 91 · 16 | $9.0609 |
+| Web and fiction | 6 | 7.237 | 76 · 91 · 16 | $10.0109 |
+| Except code | 14 | 7.350 | 76 · 91 · 16 | $12.5890 |
+| All tasks | 17 | 7.350 | 76 · 90 · 16 | $12.9121 |
+| Astra | 0 | 8.689 | 76 · 91 · 16 | $66.6678 |
+
+Limiting use to web and fiction saved 22.5% against always using the plugin and lost 0.11 points. Skipping code preserved the same 14 non-code submissions and saved 2.5%. This retrospective reuses existing submissions. All results were accessible before analysis and these code tasks tell us little about harder problems.
+
+## Do the models need separate instructions?
+
+**This web task gives little support for splitting the default skills by model.** Both models used both guides on the same brief. The detailed v100 guide uses a shared finish procedure. The shorter v101 groups key actions and screen checks in one document. The combined entry and web guide shrank from 6,821 to 5,617 bytes. Content changed along with length.
+
+| Model | Guide | Blind mean | Calls | Estimated final cost | End |
+| --- | --- | ---: | ---: | ---: | --- |
+| Sol 6.2 | v100 | 7.800 | 33 | unknown | 20 min limit |
+| Sol 6.2 | v101 | 5.275 | 9 | unknown | 20 min limit |
+| Sonnet 5.6 | v100 | 8.708 | 24 | $0.5739 | completed |
+| Sonnet 5.6 | v101 | 8.467 | 28 | $0.7075 | completed |
+
+Astra and Opus reviewed anonymous outputs twice each. Each submission appeared once in each position across the [four ballots](routing-ballots.csv). The earlier compact panel shared the Sonnet v100 artifact, with different peers. Compare within each panel. On Sonnet, v100 cost 18.9% less than v101. The difference in scores was +0.50 for the Astra judge and about −0.02 for Opus.
+
+[Production records](routing.csv) show two provider capacity errors on the Sol v100 retry and three on Sol v101. The $0.5733 and $0.1493 recorded before cutoff are partial amounts. The saved files were scored for diagnosis. Neither supplies a completed cost comparison. Recorded responses from three new builds priced at $1.4300 plus [separate review](routing-reviews.csv) of $0.7172. Reusing Sonnet v100 incurred no new production.
+
+Of [16 interaction replays](routing-observations.csv), 15 completed the shopping flow on the first attempt. At 1280px a Sonnet v101 notice covered the next button through a 4.5 second click timeout. Retrying after it cleared succeeded. Sol v101 lacked `art.js` and had seven transparent menu canvases at all four widths. Sol v100 painted all seven. Pixel presence and visual quality were assessed separately.
+
+The [image audit](sol-inspection.csv) found one repeated byte sequence among 60 image payloads on four Sol 0.42 tasks. In the web task, 33 shell commands mentioned `./shot` for Sol with the plugin and 13 for Astra. They viewed 25 and 44 images respectively. A single command may capture multiple states. The counts alone cannot explain quality or cost.
+
+### What the 0.44.1 preview addresses
+
+Sol v100 started its 20-minute clock about 397 seconds late. Replaying this timeline at 994.7 seconds changed the display from 10 minutes left to 3. The actual remainder was 205.3 seconds. An explicit request records only a temporary file timestamp. Both CLIs created it before contacting a local test endpoint.
+
+The preview prioritizes a visible subject in the first working draft and checks relative scripts and stylesheets for standalone pages. In 66 archived submissions the check caught the missing file above and accepted the other 65. It also caught 146 deliberate file removals in separate copies. No new generation or blind score was obtained for this preview. The default installation remains the multi-domain 0.42.0 baseline.
+
 ## Recalculate
 
 Run from the repository root with Python 3.10+ and its standard library.

@@ -53,6 +53,8 @@ The previous 0.34.0 averaged 7.974 at $3.438 and led 0.42.0 on web, 8.258 to 7.8
 
 The 0.42.0 first submissions cost an estimated **$5.478** for Sol with the plugin across six tasks. Sol alone cost $3.545 and Astra cost $25.308. Five blind tasks averaged 7.33, 7.21 and 8.69 respectively. The sixth was a programming task. All three passed 16 of 16 checks. Each condition produced one submission per task.
 
+In a meal-planner crossover, detailed guidance cost 18.9% less on Sonnet than the shorter guide. Both Sol runs hit the time limit, leaving the cost comparison open. The [0.44.1 preview](https://github.com/AnamKwon/upper-flow/tree/preview/0.44.1) addresses late clocks and missing page dependencies. It has no new blind score.
+
 [Compare the runs and recalculate costs](docs/benchmarks/README.md).
 
 ## Results

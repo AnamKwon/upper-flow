@@ -156,6 +156,44 @@ def checks(index):
     print('Check totals', {k: sum(int(r[k]) for r in old) for k in ('sol', 'skill', 'astra', 'total')})
 
 
+def retrospective(first, codex):
+    # The early data only choose domains. Prices and scores in the table use later tasks.
+    by_event = unique(first.values(), lambda r: r['events_sha256'])
+    later = {r['events_sha256'] for r in first.values() if r['release'] in ('0.41', '0.42')}
+    if len(later) != 51 or later != {r['events_sha256'] for r in codex}:
+        raise ValueError('later comparison cohort changed')
+    for r in codex:
+        record = by_event[r['events_sha256']]
+        role = 'astra' if r['model'] == 'Astra' else 'sol' if r['plugin'] == '-' else 'skill'
+        if (record['arm'] != role or record['release'] + '.0' != r['cohort']
+                or any(record[k] != r[k] for k in ('task', 'metric', 'score'))
+                or abs(Decimal(record['usd']) - amount(r)) > Decimal('0.00000001')):
+            raise ValueError('first-use export differs from receipt')
+    history = defaultdict(list)
+    tasks = []
+    for (task, arm), row in first.items():
+        kind = task.split('-')[1]
+        if (row['kind'] != kind or row['metric'] != ('tests' if kind == 'code' else 'blind')
+                or row['release'] not in {'0.38', '0.39', '0.40', '0.41', '0.42'}):
+            raise ValueError('invalid historical domain')
+        if arm != 'skill':
+            continue
+        if row['events_sha256'] in later:
+            tasks.append(task)
+        else:
+            history[kind].append(Decimal(row['score']) > Decimal(first[task, 'sol']['score']))
+    selected = {kind for kind, wins in history.items() if sum(wins) * 2 > len(wins)}
+    print('Strict majority in early tasks', sorted(selected))
+    for label, enabled in [('Sol', set()), ('early majority', selected), ('except code', set(history)-{'code'}),
+                           ('always', set(history)), ('Astra', set())]:
+        data = [first[t, 'astra' if label == 'Astra' else 'skill' if first[t, 'sol']['kind'] in enabled else 'sol']
+                for t in tasks]
+        visual = [Decimal(r['score']) for r in data if r['metric'] == 'blind']
+        code = [int(r['score']) for r in sorted(data, key=lambda r: r['task']) if r['metric'] == 'tests']
+        print(label, 'later tasks', len(data), 'blind', len(visual), round(mean(visual), 4),
+              'tests', code, 'USD', sum(Decimal(r['usd']) for r in data))
+
+
 def followup(claude, codex):
     edits = unique(rows('code-history.csv'), lambda r: (r['task'], r['model'], r['plugin']))
     expected = {('hold81-code', model, version) for model, version in [
@@ -195,6 +233,7 @@ def followup(claude, codex):
     for task in tasks:
         if len({first[task, k]['release'] for k in ['sol', 'skill', 'astra']}) != 1:
             raise ValueError('mixed cohort')
+    retrospective(first, codex)
     attempts = unique(rows('sol-retakes.csv'), lambda r: r['panel'])
     wins = 0
     for r in attempts.values():
@@ -288,12 +327,15 @@ def pooled_web(stem, arms):
     review = unique(rows(stem + '-reviews.csv'), lambda r: (r['task'], r['model'], int(r['ballot'])))
     if set(review) != {('hold77-web', j, i) for j in JUDGES for i in (1, 2)}:
         raise ValueError('incomplete web review')
+    if any(int(r['attachments']) != 3 * len(arms) for r in review.values()):
+        raise ValueError('review attachment count differs from the protocol')
     print(stem, 'independent review USD', sum(map(amount, review.values())))
     return {k: mean(scores['hold77-web', j, k] for j in JUDGES) for k in arms}
 
 
 def web_compact(claude, codex):
     items = unique(rows('web-compact.csv'), lambda r: r['arm'])
+    unique(items.values(), lambda r: r['events_sha256'])
     if set(items) != {'Sol42', 'Sonnet42', 'Sol100', 'Sonnet100'}:
         raise ValueError('missing web run')
     prior = {r['model']: r for r in [*claude.values(), *codex]
@@ -318,6 +360,85 @@ def web_compact(claude, codex):
     return items
 
 
+def interaction_checks(items):
+    samples = unique(rows('routing-observations.csv'), lambda r: (r['arm'], int(r['width'])))
+    sizes = {1280: 800, 390: 844, 360: 740, 412: 915}
+    if set(samples) != {(a, w) for a in items for w in sizes}:
+        raise ValueError('incomplete replay')
+    for (arm, width), r in samples.items():
+        if (r['events_sha256'] != items[arm]['events_sha256'] or int(r['height']) != sizes[width]
+                or r['completed'] != 'True' or r['retry_after_timeout'] != str((arm, width) == ('Sonnet101', 1280))
+                or r['missing_script'] != ('art.js' if arm == 'Sol101' else '')):
+            raise ValueError('wrong interaction evidence')
+        if arm.startswith('Sol'):
+            if (r['painted_canvases'], r['tested_canvases']) != ('0' if arm == 'Sol101' else '7', '7'):
+                raise ValueError('canvas coverage mismatch')
+        elif r['painted_canvases'] or r['tested_canvases']:
+            raise ValueError('untested canvases')
+    if len({r['index_sha256'] for r in samples.values()}) != len(items):
+        raise ValueError('different number of submissions')
+    for arm in items:
+        if len({samples[arm, w]['index_sha256'] for w in sizes}) != 1:
+            raise ValueError('page changed between screen sizes')
+    print('Interactions', len(samples), 'completed,', sum(r['retry_after_timeout']=='True' for r in samples.values()), 'after retry')
+    sources = [r for r in rows('sol-trace.csv') if int(r['images']) > 0]
+    sources.extend(dict(r, images=r['views']) for r in items.values() if r['model']=='Sol')
+    records = unique(sources, lambda r: r['events_sha256'])
+    checks = unique(rows('sol-inspection.csv'), lambda r: r['events_sha256'])
+    if set(checks) != set(records):
+        raise ValueError('visual traces missing')
+    for k, r in checks.items():
+        if any(r[m] != records[k][m] for m in ('arm', 'task', 'calls', 'shell', 'images', 'seconds')):
+            raise ValueError('inconsistent inspection record')
+        if not (0 <= int(r['repeated_bytes']) < int(r['images'])
+                and 0 < int(r['image_groups']) <= min(int(r['calls']), int(r['images']))
+                and 0 <= Decimal(r['first_image_seconds']) <= Decimal(r['seconds'])
+                and 0 <= int(r['mentions_shot']) <= int(r['shell'])):
+            raise ValueError('invalid image counts or timing')
+    applied = [r for r in checks.values() if r['arm'] == 'skill']
+    print('Sol 0.42 image payloads', sum(int(r['images']) for r in applied),
+          'identical repeats', sum(int(r['repeated_bytes']) for r in applied))
+
+
+def web_crossover(compact):
+    arms = ('Sol100', 'Sol101', 'Sonnet100', 'Sonnet101')
+    items = unique(rows('routing.csv'), lambda r: r['arm'])
+    if set(items) != set(arms):
+        raise ValueError('incomplete crossover')
+    scores = pooled_web('routing', arms)
+    events = unique(items.values(), lambda r: r['events_sha256'])
+    prior = {r['events_sha256'] for r in compact.values()}
+    reused = compact['Sonnet100']
+    if set(events) & prior != {reused['events_sha256']}:
+        raise ValueError('unexpected reused submission')
+    for k in ('events_sha256', 'calls', 'seconds', 'usd', *FIELDS):
+        if items['Sonnet100'][k] != reused[k]:
+            raise ValueError('reused production changed')
+    for arm, r in items.items():
+        model, version = arm[:-3], arm[-3:]
+        if (r['model'] != model or r['task'] != 'hold77-web' or r['effort'] != 'high'
+                or r['plugin'] != {'100': '0.43.0', '101': '0.43.1'}[version]
+                or r['prompt_sha256'] != compact[model + '100']['prompt_sha256']
+                or round(scores[arm], 6) != Decimal(r['score'])):
+            raise ValueError('wrong crossover condition or score')
+        partial = r['status'] == 'deadline'
+        if (r['status'] != ('deadline' if model == 'Sol' else 'returned')
+                or int(r['capacity_events']) != {'Sol100': 2, 'Sol101': 3}.get(arm, 0)):
+            raise ValueError('completion or provider status changed')
+        receipt = amount(dict(r, usd=r['registered_usd']))
+        if partial:
+            if r['usd'] or model != 'Sol' or int(r['seconds']) < 1200:
+                raise ValueError('invalid partial usage')
+        elif r['status'] != 'returned' or amount(r) != receipt:
+            raise ValueError('missing verified production cost')
+        print(arm, round(scores[arm], 3), r['calls'], 'calls', receipt, 'partial USD' if partial else 'USD')
+
+    interaction_checks(items)
+    new = [r for arm, r in items.items() if arm != 'Sonnet100']
+    print('Fresh production, incomplete', sum(amount(dict(r, usd=r['registered_usd'])) for r in new),
+          'USD including partial receipts')
+
+
 def report():
     claude = production(rows('claude.csv') + rows('incumbent.csv'))
     if len(claude) != 20:
@@ -332,7 +453,7 @@ def report():
     followup(claude, codex)
     cache_split(claude, codex)
     render_pool()
-    web_compact(claude, codex)
+    web_crossover(web_compact(claude, codex))
     for version in sorted({r['cohort'] for r in codex}):
         print('Codex', version)
         for model, applied in [('Sol', False), ('Sol', True), ('Astra', False)]:
