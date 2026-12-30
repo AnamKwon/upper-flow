@@ -108,6 +108,19 @@ Limiting use to web and fiction saved 22.5% against always using the plugin and 
 
 Astra and Opus reviewed anonymous outputs twice each. Each submission appeared once in each position across the [four ballots](routing-ballots.csv). The earlier compact panel shared the Sonnet v100 artifact, with different peers. Compare within each panel. On Sonnet, v100 cost 18.9% less than v101. The difference in scores was +0.50 for the Astra judge and about −0.02 for Opus.
 
+### Shared and separate choices
+
+Assume equal use of both models. For each pair of guides, we averaged the Sol and Sonnet scores with equal weight. Each column shows the result for the indicated ballots.
+
+| Sol | Sonnet | All 4 | Astra 2 | Opus 2 |
+| --- | --- | ---: | ---: | ---: |
+| Detailed | Detailed | 8.254 | 8.583 | 7.925 |
+| Detailed | Compact | 8.133 | 8.333 | 7.933 |
+| Compact | Detailed | 6.992 | 7.417 | 6.567 |
+| Compact | Compact | 6.871 | 7.167 | 6.575 |
+
+The detailed guide for both models had the highest pooled score. On the Opus ballots alone, switching Sonnet to compact gained 0.008 points. All four combinations reuse the same submissions. Two guides on one task give little evidence about specialized skills in other settings. Both Sol runs timed out, so total cost rankings are unknown.
+
 [Production records](routing.csv) show two provider capacity errors on the Sol v100 retry and three on Sol v101. The $0.5733 and $0.1493 recorded before cutoff are partial amounts. The saved files were scored for diagnosis. Neither supplies a completed cost comparison. Recorded responses from three new builds priced at $1.4300 plus [separate review](routing-reviews.csv) of $0.7172. Reusing Sonnet v100 incurred no new production.
 
 Of [16 interaction replays](routing-observations.csv), 15 completed the shopping flow on the first attempt. At 1280px a Sonnet v101 notice covered the next button through a 4.5 second click timeout. Retrying after it cleared succeeded. Sol v101 lacked `art.js` and had seven transparent menu canvases at all four widths. Sol v100 painted all seven. Pixel presence and visual quality were assessed separately.
