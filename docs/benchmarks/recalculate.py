@@ -62,22 +62,25 @@ def production(items):
     return data
 
 
-def blind_scores(ballots, tasks):
+def blind_scores(ballots, tasks, arms=ARMS, pooled=False):
+    repeats = 2 if pooled else 4
     selected = unique(ballots, lambda r: (r['task'], r['judge'], int(r['ballot']), r['arm'], r['axis']))
     scores = {}
     if set(tasks) != {r['task'] for r in ballots}:
         raise ValueError('missing or unexpected task')
     for task in tasks:
+        positions = defaultdict(list)
         for judge in JUDGES:
             slots = defaultdict(set)
             values = defaultdict(list)
-            for ballot in range(1, 5):
+            for ballot in range(1, repeats + 1):
                 ranks, labels, hashes = set(), set(), set()
-                for arm in ARMS:
+                for arm in arms:
                     marks = [selected[task, judge, ballot, arm, axis] for axis in AXES[task]]
                     label, = {r['slot'] for r in marks}
                     rank, = {int(r['rank']) for r in marks}
                     slots[arm].add(label)
+                    positions[arm].append(label)
                     labels.add(label)
                     ranks.add(rank)
                     for r in marks:
@@ -88,11 +91,13 @@ def blind_scores(ballots, tasks):
                         values[arm].append(score)
                 if ranks != {1, 2, 3, 4} or labels != set('ABCD') or len(hashes) != 1:
                     raise ValueError('malformed ballot')
-            for arm in ARMS:
-                if slots[arm] != set('ABCD'):
+            for arm in arms:
+                if len(slots[arm]) != repeats:
                     raise ValueError('unbalanced positions')
                 scores[task, judge, arm] = mean(values[arm])
-    if len(selected) != sum(len(AXES[t]) * 32 for t in tasks):
+        if any(set(positions[arm]) != set('ABCD') for arm in arms):
+            raise ValueError('incomplete pooled positions')
+    if len(selected) != sum(len(AXES[t]) * len(arms) * len(JUDGES) * repeats for t in tasks):
         raise ValueError('extra rows in ballot export')
     return scores
 
@@ -151,6 +156,168 @@ def checks(index):
     print('Check totals', {k: sum(int(r[k]) for r in old) for k in ('sol', 'skill', 'astra', 'total')})
 
 
+def followup(claude, codex):
+    edits = unique(rows('code-history.csv'), lambda r: (r['task'], r['model'], r['plugin']))
+    expected = {('hold81-code', model, version) for model, version in [
+        ('Sol', '-'), ('Sol', '0.42.0'), ('Astra', '-'), ('Opus', '-'),
+        ('Sonnet', '-'), ('Sonnet', '0.34.0'), ('Sonnet', '0.42.0')]}
+    if set(edits) != expected:
+        raise ValueError('editor comparison is incomplete')
+    for r in edits.values():
+        if (int(r['small']), int(r['large']), int(r['limits'])) != (12, 4, 4):
+            raise ValueError('editor implementation checks changed')
+        if not (0 <= int(r['valid']) <= int(r['self_pass']) <= int(r['submitted'])
+                and 0 <= int(r['detected']) <= int(r['defects']) == 17):
+            raise ValueError('invalid control-test totals')
+    print('Editor', len(edits), 'runs. Creation USD', sum(map(amount, edits.values())))
+    repeat = unique(rows('web-repeat.csv'), lambda r: r['arm'])
+    if set(repeat) != {'Public34', 'Public42', 'Repeat42', 'Trial98'}:
+        raise ValueError('web comparison incomplete')
+    for k, r in repeat.items():
+        production([r])
+        if r['model'] != 'Sonnet' or r['plugin'] != ('0.34.0' if k == 'Public34' else '0.42.0'):
+            raise ValueError('wrong web role')
+        if k.startswith('Public') and claude[r['task'], r['model'], r['plugin']]['events_sha256'] != r['events_sha256']:
+            raise ValueError('reused web result changed')
+    if len({r['events_sha256'] for r in repeat.values()}) != len(repeat):
+        raise ValueError('duplicated web generation')
+    scores = blind_scores(rows('web-repeat-ballots.csv'), ['hold77-web'], tuple(repeat))
+    panel = unique(rows('web-repeat-reviews.csv'), lambda r: (r['task'], r['model'], int(r['ballot'])))
+    if set(panel) != {('hold77-web', j, i) for j in JUDGES for i in range(1,5)}:
+        raise ValueError('web review incomplete')
+    print('Web re-evaluation USD', sum(map(amount, panel.values())))
+    for k, r in repeat.items():
+        print(k, round(mean(scores['hold77-web', j, k] for j in JUDGES), 3), r['calls'], 'calls', amount(r), 'USD')
+    first = unique(rows('sol-first.csv'), lambda r: (r['task'], r['arm']))
+    tasks = {k for k, _ in first}
+    if len(tasks) != 50 or set(first) != {(t, k) for t in tasks for k in ('sol', 'skill', 'astra')}:
+        raise ValueError('incomplete first-use cohort')
+    for task in tasks:
+        if len({first[task, k]['release'] for k in ['sol', 'skill', 'astra']}) != 1:
+            raise ValueError('mixed cohort')
+    attempts = unique(rows('sol-retakes.csv'), lambda r: r['panel'])
+    wins = 0
+    for r in attempts.values():
+        source = first[r['task'], 'skill']
+        if r['previous'] != source['events_sha256'] or source['metric'] != 'blind':
+            raise ValueError('wrong development control')
+        win = Decimal(r['gain']) > 0 and Decimal(r['delta_usd']) < 0
+        if str(win) != r['cheaper_better']:
+            raise ValueError('wrong cost and quality comparison')
+        wins += int(win)
+    if len(attempts) != 76 or len({r['events_sha256'] for r in attempts.values()}) != 76:
+        raise ValueError('repeated or missing development run')
+    print('Lower cost with higher visual or writing scores', wins, 'of', len(attempts), 'revisions across',
+          len({r['task'] for r in attempts.values()}), 'tasks')
+    traces = unique(rows('sol-trace.csv'), lambda r: r['events_sha256'])
+    comparison = {r['events_sha256']:r for r in codex if r['cohort'] == '0.42.0'}
+    if set(traces) != set(comparison):
+        raise ValueError('incomplete trace')
+    for key, row in traces.items():
+        initial = first[row['task'], row['arm']]
+        if (initial['events_sha256'] != key or row['calls'] != comparison[key]['calls']
+                or initial['raw_chars'] != row['chars'] or amount(comparison[key]) != Decimal(initial['usd'])):
+            raise ValueError('production identity mismatch')
+    for provider, records in [('Sol', comparison.values()), ('Sonnet', claude.values())]:
+        group = [r for r in records if r['model'] == provider and r['plugin'] in ('-', '0.42.0')]
+        def delta(column):
+            return sum(int(r[column]) * (1 if r['plugin'] != '-' else -1) for r in group)
+        amounts = {field: Decimal(rate)*delta(field)/1000000 for field, rate in zip(FIELDS, PRICES[provider])}
+        if sum(amounts.values()) != sum(amount(r)*(1 if r['plugin'] != '-' else -1) for r in group):
+            raise ValueError('inconsistent token subtotal')
+        print(provider, 'added calls', delta('calls'), 'added USD', sum(amounts.values()), amounts)
+
+
+def render_pool():
+    tests = unique(rows('render-pool.csv'), lambda r: r['arm'])
+    participants = {'Sol', 'Sol42', 'Astra', 'Sonnet', 'Sonnet42', 'Opus'}
+    if set(tests) != participants or len({r['events_sha256'] for r in tests.values()}) != 6:
+        raise ValueError('bad render-pool cohort')
+    for arm, r in tests.items():
+        enabled = arm.endswith('42')
+        if (r['model'] != arm.removesuffix('42') or r['plugin'] != ('0.42.0' if enabled else '-')
+                or (r['entry_used'] == 'True') != enabled or r['task'] != 'hold83-code'
+                or r['status'] != 'returned' or r['delivered'] != 'True' or int(r['exit']) != 0):
+            raise ValueError('wrong render-pool profile')
+        n, passed, control = (int(r[k]) for k in ('submitted', 'self_pass', 'control_pass'))
+        valid = n == passed == control
+        if (not 0 < control <= passed == n or valid != (r['eligible'] == 'True')
+                or int(r['unhandled']) != n - control or int(r['observed_control']) != n
+                or (int(r['public']), int(r['passed']), int(r['total']), int(r['defects']),
+                    int(r['cross_passed'])) != (3, 32, 32, 26, 6)):
+            raise ValueError('invalid render-pool results')
+        for prefix in ('', 'observed_'):
+            detected, misses = r[prefix + 'detected'], r[prefix + 'missed']
+            if not prefix and not valid:
+                if detected or misses or r['indeterminate']:
+                    raise ValueError('ineligible test suite was scored')
+            elif not (0 <= int(detected) <= 26 and int(detected) + len(set(filter(None, misses.split('|')))) == 26):
+                raise ValueError('inconsistent detection count')
+        print('Render pool', arm, r['detected'] or 'excluded', 'secondary', r['observed_detected'],
+              'calls', r['calls'], 'USD', amount(r))
+
+
+def cache_split(claude, codex):
+    turns = {r['events_sha256']: r['responses'] for r in rows('sol-trace.csv')}
+    entries = list(claude.values()) + [dict(r, turns=turns[r['events_sha256']])
+                                      for r in codex if r['cohort'] == '0.42.0']
+    records = unique(entries, lambda r: (r['task'], r['model'], r['plugin']))
+    details = unique(rows('cache.csv'), lambda r: (r['task'], r['model'], r['previous'], r['current']))
+    groups = defaultdict(Counter)
+    for (task, model, before, after), row in details.items():
+        a, b = records[task, model, before], records[task, model, after]
+        n, m = Decimal(a['turns']), Decimal(b['turns'])
+        if (Decimal(row['previous_turns']), Decimal(row['current_turns'])) != (n, m):
+            raise ValueError('turn mismatch')
+        k, h = Decimal(a['cached']) / n, Decimal(b['cached']) / m
+        rate = Decimal(PRICES[model][1]) / 1000000
+        parts = {'count_usd': (m - n) * (k + h) / 2, 'per_turn_usd': (h - k) * (n + m) / 2,
+                 'read_delta': Decimal(b['cached']) - Decimal(a['cached'])}
+        for name, value in parts.items():
+            if round(value * rate, 8) != Decimal(row[name]):
+                raise ValueError('cache split mismatch')
+            groups[model, before, after][name] += value * rate
+    if len(details) != 14 or len(groups) != 3:
+        raise ValueError('incomplete cache breakdown')
+    for pair, values in groups.items():
+        print('Cached input', *pair, {k: round(v, 6) for k, v in values.items()})
+
+
+def pooled_web(stem, arms):
+    scores = blind_scores(rows(stem + '-ballots.csv'), ['hold77-web'], arms, pooled=True)
+    review = unique(rows(stem + '-reviews.csv'), lambda r: (r['task'], r['model'], int(r['ballot'])))
+    if set(review) != {('hold77-web', j, i) for j in JUDGES for i in (1, 2)}:
+        raise ValueError('incomplete web review')
+    print(stem, 'independent review USD', sum(map(amount, review.values())))
+    return {k: mean(scores['hold77-web', j, k] for j in JUDGES) for k in arms}
+
+
+def web_compact(claude, codex):
+    items = unique(rows('web-compact.csv'), lambda r: r['arm'])
+    if set(items) != {'Sol42', 'Sonnet42', 'Sol100', 'Sonnet100'}:
+        raise ValueError('missing web run')
+    prior = {r['model']: r for r in [*claude.values(), *codex]
+             if r['task'] == 'hold77-web' and r['plugin'] == '0.42.0'}
+    scores = pooled_web('web-compact', tuple(items))
+    for name, r in items.items():
+        tag = '42' if name.endswith('42') else '100'
+        model = name.removesuffix(tag)
+        if r['model'] != model or r['plugin'] != ('0.42.0' if tag == '42' else '0.43.0'):
+            raise ValueError('wrong compact profile')
+        if tag == '42' and r['events_sha256'] != prior[model]['events_sha256']:
+            raise ValueError('changed web baseline')
+        if r['prompt_sha256'] != items[model + '42']['prompt_sha256'] or round(scores[name], 6) != Decimal(r['score']):
+            raise ValueError('mismatched compact web run')
+        if name == 'Sol100':
+            if r['status'] != 'deadline' or r['usd'] or int(r['capacity_events']) != 2:
+                raise ValueError('partial usage was counted as a completed run')
+        elif r['status'] != 'returned' or amount(r) != amount(dict(r, usd=r['recorded_usd'])):
+            raise ValueError('incomplete work')
+        print(name, round(scores[name], 3), r['calls'], 'calls',
+              amount(dict(r, usd=r['recorded_usd'])), 'partial USD' if not r['usd'] else 'USD')
+    return items
+
+
 def report():
     claude = production(rows('claude.csv') + rows('incumbent.csv'))
     if len(claude) != 20:
@@ -162,6 +329,10 @@ def report():
         raise ValueError('missing review receipt')
     print('Scoring, separate from production', len(review), 'ballots', sum(map(amount, review.values())), 'USD')
     codex = list(production(rows('codex.csv')).values())
+    followup(claude, codex)
+    cache_split(claude, codex)
+    render_pool()
+    web_compact(claude, codex)
     for version in sorted({r['cohort'] for r in codex}):
         print('Codex', version)
         for model, applied in [('Sol', False), ('Sol', True), ('Astra', False)]:

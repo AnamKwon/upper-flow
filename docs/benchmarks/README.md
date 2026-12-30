@@ -35,9 +35,51 @@ For [code](code.csv), we separated correctness of the reservation gate from test
 
 The [Codex data](codex.csv) cover six first submissions per condition for 0.42.0. Sol 6.2 high, Sol with the plugin and Astra 6.3 persistent cost $3.545, $5.478 and $25.308 with 247, 367 and 376 calls respectively. The five blind task means were 7.207, 7.327 and 8.687. All three passed 16/16 on code. The applied arm trailed Astra by 1.36 points. The 0.41.0 cohort used 11 different tasks. We keep task sets, effort settings and tool accounting distinct. Codex counts top-level calls with nested commands and image views in separate columns.
 
+## What changed on repeated tasks
+
+[First runs](sol-first.csv) cover 50 tasks across versions 0.38–0.42. One round 65 animation lacked final usage. The task mix varied by version, so differences in cohort means cannot isolate a release effect. [Revisions](sol-retakes.csv) hold the prompt, plain Sol and Astra outputs fixed. In 16 of 76 attempts on 28 visual and writing tasks, the revision scored higher and cost less than the initial plugin attempt. The judges also rescored the controls. These observations include grading noise.
+
+In [six 0.42 tasks](sol-trace.csv) the plugin added 120 Sol calls and $1.9328 in estimated cost. Extra cache reads accounted for $1.0781, output $0.5346 and fresh input $0.3201. Three failed Swift commands on the poster returned about 208,000 characters before a switch to Python. Across that run the shell logged 257,460 characters, while the session recorded 82,136 text characters from all tool results, including non-shell calls and excluding images. Neither count gives the billable tokens. On the web task, 0.42 cost $0.4004 more and scored 0.61 lower than plain Sol. A secondary review with scrolled views of the same artifacts reversed that ordering, with 7.71 for plain Sol and 8.16 with the plugin.
+
+A [Sonnet web retest](web-repeat.csv) reused the first 0.34 and 0.42 builds, then added a fresh 0.42 build and a development variant called v98 with explicit image-fit checks. [Eight blind ballots](web-repeat-ballots.csv) put them at 8.471, 7.804, 7.117 and 7.700 respectively. The two new builds used 38 and 31 calls at $0.854 and $0.736. [Judging](web-repeat-reviews.csv) cost another $1.5184. The development variant retained the 0.42 manifest version. It is separate from the public payload. Generation variability and the effect of the guide remain confounded.
+
+On a [long editing-history problem](code-history.csv), all seven implementations passed 16 hidden checks. Tests that also passed the control implementations detected 16 of 17 seeded defects for plain Sonnet, 11 for Sonnet + 0.34 and 17 for both Sonnet + 0.42 and plain Opus. This is a different problem from the reservation gate and stays separate.
+
 ## Limitations found in follow-up checks
 
 The 48 release files match the tested snapshot. Two later checks failed on it. When the shared temporary directory is unwritable, the finish hook can lose the task clock. The character inspector lacks a measurement for the gap between the deformed sole and the ground. In a restricted workspace check elapsed time separately. Inspect rendered contact frames for floating feet.
+
+## Shorter web guidance and cost
+
+[Four builds of a meal planner](web-compact.csv) compare 0.42 with v100, an experimental 0.43.0 package. The entry and web guide together shrank from 12,041 to 6,821 bytes. Astra and Opus each reviewed anonymous screenshots twice. Across the [four ballots](web-compact-ballots.csv), each submission appeared in each position once. [Review cost](web-compact-reviews.csv) was $0.7078, separate from production.
+
+| Author | Same-panel score | Tool requests | Estimated production |
+| --- | ---: | ---: | ---: |
+| Sonnet 5.6 + 0.42 | 7.708 | 27 | $0.6795 |
+| Sonnet 5.6 + v100 | 8.658 | 24 | $0.5739 |
+| Sol 6.2 + 0.42 | 7.850 | 54 | $0.9337 |
+| Sol 6.2 + v100, timed out | 7.733 | 18 | unavailable |
+
+Sonnet gained 0.950 points at 15.5% lower cost. Cached input fell from 690,881 to 420,370 tokens and one-hour cache writes fell from 63,667 to 50,049. Sol v100 logged two provider capacity errors and hit the 20-minute limit. Its 18 recorded responses priced at $0.3582 give a partial sum only. Both new artifacts handled adding a meal, deduplication, manual entry, marking, clearing and reloading at widths of 360, 390, 412 and 1280 pixels. A fixed link on mobile covered some of the menu text in the Sonnet submission. These are single builds on a familiar task, with run-to-run variation still in play.
+
+The [cache read breakdown](cache.csv) treats cached input as response count times average cached input per response. For each task, multiply each factor’s change by the other factor’s mean across conditions. In the six Sol tasks, these terms accounted for $0.4868 and $0.5913 of the $1.0781 increase. The equivalent figures on four Sonnet tasks were $0.0504 and $0.0325. This accounting identity cannot establish a causal effect.
+
+## Async render pool and portability of regression tests
+
+All [six implementations](render-pool.csv) passed 32 hidden behavior checks. Calibration distinguished the control and all 26 seeded defects. The public checks alone detected three. A submitted test suite had to pass against both its own implementation and a correct control to qualify for the primary defect count.
+
+| Author | Calls | Production | Passed on control | Detected / 26 | Secondary / 26 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sol | 11 | $0.2337 | 10/10 | 25 | 25 |
+| Sol + 0.42 | 16 | $0.3952 | 16/16 | 25 | 25 |
+| Astra | 57 | $3.8616 | 20/20 | 26 | 26 |
+| Sonnet | 12 | $0.3971 | 11/15 | excluded | 20 |
+| Sonnet + 0.42 | 18 | $0.5580 | 15/24 | excluded | 24 |
+| Opus | 10 | $1.1086 | 35/36 | excluded | 25 |
+
+All 36 combinations of six test suites with six submissions passed. The 14 failures against the control involved unhandled Promise rejections. In a secondary check the control observed rejections internally and returned the original Promise. All 14 then passed, allowing the secondary defect count. The primary exclusions stand.
+
+A follow-up probe found that all six differed from the control in the same 35 of 96 scenarios when a new request coincided with a completion. The differences disappeared both when wrapping the control’s Promise and when separating the actions. The contract allowed this timing variation. The implementation scores still provide little discrimination.
 
 ## Recalculate
 

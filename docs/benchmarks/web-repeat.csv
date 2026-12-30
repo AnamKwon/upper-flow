@@ -1,0 +1,5 @@
+arm,task,model,plugin,effort,seconds,calls,fresh,cached,output,write_5m,write_1h,usd,events_sha256,complete,delivered,entry_used,turns,Bash,Edit,Read,Skill,Write
+Public34,hold77-web,Sonnet,0.34.0,high,424,45,60,1902458,56797,0,108470,1.1922158,d19be8523a30a2eeb8db874a1b6aff94166dcb21c515d88238fff75b4461ea2d,True,True,True,51,16,0,19,3,7
+Public42,hold77-web,Sonnet,0.42.0,high,255,27,36,690881,35565,0,63667,0.6794781000000001,c8c80139abd7c78f02cb849ebe3e27123dd5a4813b48e83670c41fb62e90d12a,True,True,True,30,10,0,16,1,0
+Repeat42,hold77-web,Sonnet,0.42.0,high,325,38,54,1247206,43949,0,72305,0.8535386000000001,4e3a69e7c720ecbca62c5b49789a331e0c8ac53e0e796e0e54b1d3fa32dd6f48,True,True,True,43,12,0,23,3,0
+Trial98,hold77-web,Sonnet,0.42.0,high,277,31,46,1041158,36275,0,67255,0.7359778,d0c1c8b8060f02e666ef88bced149ded1210d9d53a978e185fdef51153fee567,True,True,True,34,12,0,17,2,0
