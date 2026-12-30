@@ -330,7 +330,7 @@ def pooled_web(stem, arms):
     if any(int(r['attachments']) != 3 * len(arms) for r in review.values()):
         raise ValueError('review attachment count differs from the protocol')
     print(stem, 'independent review USD', sum(map(amount, review.values())))
-    return {k: mean(scores['hold77-web', j, k] for j in JUDGES) for k in arms}
+    return {k: mean(scores['hold77-web', j, k] for j in JUDGES) for k in arms}, scores
 
 
 def web_compact(claude, codex):
@@ -340,7 +340,7 @@ def web_compact(claude, codex):
         raise ValueError('missing web run')
     prior = {r['model']: r for r in [*claude.values(), *codex]
              if r['task'] == 'hold77-web' and r['plugin'] == '0.42.0'}
-    scores = pooled_web('web-compact', tuple(items))
+    scores, _ = pooled_web('web-compact', tuple(items))
     for name, r in items.items():
         tag = '42' if name.endswith('42') else '100'
         model = name.removesuffix(tag)
@@ -405,7 +405,7 @@ def web_crossover(compact):
     items = unique(rows('routing.csv'), lambda r: r['arm'])
     if set(items) != set(arms):
         raise ValueError('incomplete crossover')
-    scores = pooled_web('routing', arms)
+    scores, by_judge = pooled_web('routing', arms)
     events = unique(items.values(), lambda r: r['events_sha256'])
     prior = {r['events_sha256'] for r in compact.values()}
     reused = compact['Sonnet100']
@@ -432,6 +432,15 @@ def web_crossover(compact):
         elif r['status'] != 'returned' or amount(r) != receipt:
             raise ValueError('missing verified production cost')
         print(arm, round(scores[arm], 3), r['calls'], 'calls', receipt, 'partial USD' if partial else 'USD')
+
+    # Recombine the same four submissions. A timed-out arm has no final price.
+    for sol in ('Sol100', 'Sol101'):
+        for sonnet in ('Sonnet100', 'Sonnet101'):
+            pair = (sol, sonnet)
+            pooled = mean(scores[k] for k in pair)
+            judges = {j: mean(by_judge['hold77-web', j, k] for k in pair) for j in JUDGES}
+            print('Equal model weights', sol, sonnet, round(pooled, 3),
+                  *(f'{j} {v:.3f}' for j, v in judges.items()))
 
     interaction_checks(items)
     new = [r for arm, r in items.items() if arm != 'Sonnet100']
