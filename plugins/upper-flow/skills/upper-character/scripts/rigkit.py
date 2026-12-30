@@ -638,6 +638,54 @@ def shot_checks(sc, rigs):
     return records
 
 
+def shoe_gaps(sc, rig, meshes, cast):
+    """Sample visible support under evaluated foot geometry. Return world Z gaps, or None for missing evidence."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    feet = {}
+    for side in ('L', 'R'):
+        bone = rig.pose.bones.get('foot.'+side)
+        if bone is None: continue
+        reach = (rig.matrix_world.to_3x3() @ (bone.tail-bone.head)).length
+        if reach <= 1e-6: continue
+        points = []
+        for ob in meshes:
+            rigid = ob.parent == rig and ob.parent_type == 'BONE' and ob.parent_bone == bone.name
+            group = ob.vertex_groups.get(bone.name)
+            if not rigid and group is None: continue
+            e = ob.evaluated_get(graph)
+            mat = e.matrix_world
+            for v in e.data.vertices:
+                if rigid or any(g.group == group.index and g.weight > .5 for g in v.groups):
+                    points.append(mat @ v.co)
+        if not points: continue
+        # The downhill tip need not be the nearest point. Sample the lower envelope across the shoe.
+        cells = {}
+        for p in points:
+            cell = (math.floor(4*p.x/reach), math.floor(4*p.y/reach))
+            if cell not in cells or p.z < cells[cell].z: cells[cell] = p
+        hits, moving = [], set()
+        for p in sorted(cells.values(),key=lambda v:v.z)[:40]:
+            top = p.z + .45*reach
+            bottom = p.z - 2*reach
+            for _ in range(16):
+                if top <= bottom: break
+                ok, q, _, _, surface, _ = sc.ray_cast(graph, (p.x,p.y,top), (0,0,-1), distance=top-bottom)
+                if not ok: break
+                if surface not in cast and not surface.hide_render:
+                    anchor = surface
+                    while anchor and not anchor.rigid_body:
+                        anchor = anchor.parent
+                    if not anchor or anchor.rigid_body.type != 'ACTIVE':
+                        hits.append((p.z-q.z, surface.name))
+                        break
+                    if q.z >= p.z:
+                        moving.add(surface.name)
+                top = q.z - reach*1e-5
+        gap, name = min(hits) if hits else (None,None)
+        feet[side] = dict(gap=gap, surface=name, samples=len(hits), active_in_path=sorted(moving))
+    return feet
+
+
 def cast_check(path, out, sc, rigs):
     """Probe each actor in its own hierarchy. This process never saves the scene."""
     import json
@@ -656,13 +704,15 @@ def cast_check(path, out, sc, rigs):
             actors = sorted({sample['rig'] for sample in shot['actor_overlap']})
             print(f"REVIEW F{a}-{b} {shot['camera']}: possible actor mesh overlap in front of kinematic geometry "
                   f"at sampled frames {frames} ({actors}); intentional occlusion may be valid.")
+    cast = {o for r in rigs for o in visible(r)}
     for rig in rigs:
         meshes = [o for o in visible(rig) if o.type=='MESH']
         bones = [p for p in rig.pose.bones if p.bone.use_deform]
         frames = {round(sc.frame_start+(sc.frame_end-sc.frame_start)*i/12) for i in range(13)}
-        first, moving = {}, set()
+        first, moving, feet = {}, set(), {}
         for f in sorted(frames):
             sc.frame_set(f)
+            feet[f] = shoe_gaps(sc, rig, meshes, cast)
             for p in bones:
                 transform = p.parent.matrix.inverted_safe() @ p.matrix if p.parent else p.matrix
                 if p.name not in first: first[p.name] = transform.copy()
@@ -684,6 +734,16 @@ def cast_check(path, out, sc, rigs):
         record = dict(bones=len(bones), linked_meshes=len(meshes), moving_joints=sorted(moving), trial_moved=moved)
         if not moved:
             result['faults'].append('NO MESH RESPONSE '+rig.name+': inspect binding and constraints. Check a posed copy with the actual controls.')
+        if any(feet.values()):
+            record['shoe_support'] = feet
+            valid = [min(pair['L']['gap'],pair['R']['gap']) for pair in feet.values()
+                     if all(pair.get(k,{}).get('gap') is not None for k in ('L','R'))]
+            near = sorted(f for f,pair in feet.items() if any(p['active_in_path'] for p in pair.values()))
+            if near:
+                print(f'REVIEW {rig.name}: active body in shoe rays at frames {near}. Inspect prop overlap separately.')
+            span = f'{min(valid):.5g} to {max(valid):.5g}' if valid else 'unmeasured'
+            print(f'REVIEW {rig.name}: lower shoe Z gap {span} scene units ({len(valid)}/{len(frames)} paired samples). '
+                  'Check support names and planted frames. Positive floats, negative penetrates. Recheck visible terrain after changes.')
         result['actors'][rig.name] = record
         print(f'{rig.name}: {len(bones)} deform bones, {len(moving)} changing joints at {len(frames)} samples, {len(moved)}/{len(meshes)} meshes responded to a test pose')
     for fault in result['faults']: print(fault)

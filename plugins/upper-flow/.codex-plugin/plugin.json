@@ -1,6 +1,6 @@
 {
   "name": "upper-flow",
-  "version": "0.42.0",
+  "version": "0.44.1",
   "description": "Plan and verify complex coding, web, Blender, illustration and writing tasks. Inspect the actual result, repair material defects and verify the final files.",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",

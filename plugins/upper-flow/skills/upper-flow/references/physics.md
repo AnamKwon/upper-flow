@@ -23,6 +23,8 @@ bake(substeps=16, iterations=20)
 
 Use `fixed=True, animated=True` for a keyed obstacle. Use `animated=True` on an active body only while it is held. Key `rb.kinematic` true up to release and false from release. Move the parentless body in world space. Keep subsequent motion under simulation control. Rebuild a fresh world after changing inputs. Reopen and scrub the saved scene **out of order**. A sequential preview can work while the exported still, sparse strip or resumed film fails.
 
+If a collision should drive another body, run Blender Python on `S/impact.py file.blend "Driver" "Responder"` with exact rigid-body names (S is the upper-flow scripts folder). It compares saved motion, a fresh solve and that pair disabled. Resolve replay drift before interpreting changes. Inspect the visible surfaces around the first response. A path difference alone cannot establish a convincing impact.
+
 For keyframed rolling without slip, integrate the change around the world axis given by the contact normal crossed with the displacement. Compose it with the starting orientation. Tilting a local rotation axis also adds sideways slip.
 
 ## Interactive systems and code

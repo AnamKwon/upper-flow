@@ -1,0 +1,7 @@
+# Upper Flow
+
+Use Upper Flow in Claude Code or Codex to plan and check original code, interactive sites, writing, illustrations, and 3D work. Ask the assistant to use upper-flow and describe the result, the available inputs, and any time limit. The main skill chooses the task guide. Five supporting skills cover planning, character construction, directing, inspection and finishing.
+
+After registering the extracted ZIP as a local marketplace, run `claude plugin install upper-flow@upper-flow-local` or `codex plugin add upper-flow@upper-flow-local`. A checkout using the public marketplace name uses `upper-flow@upper-flow`. Enable hooks. Python 3 runs the bundled checks. Visual tasks also need a browser or the requested rendering tools. A standalone page can include direct relative scripts and styles in the final check with `python3 scripts/done.py check index.html --local`, using the path to the main skill's scripts directory. Test interactions and inspect the artwork in a browser.
+
+For requests naming Upper Flow, the submission hook records a timestamp in a private temporary directory. It saves no prompt text. Timed starts consume that timestamp when accessible. Without it, the clock starts when the helper runs. Use separate working directories for concurrent jobs. Starting the visual workflow enables an early preview reminder and a stop check. Run `done.py stop` in that working directory to clear the check.

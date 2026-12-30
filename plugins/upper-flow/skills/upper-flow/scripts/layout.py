@@ -1,34 +1,51 @@
 """Finds broken layout that is easy to look past: python3 layout.py index.html
 Optional: python3 layout.py index.html --together '.choice' '.result'
+Add --reveal '.list > :last-child' to produce a second file, _layout-reveal.html.
+Use a selector for one element present on load. Capture both copies at the same size.
+The second copy brings that element into view once. Compare TOGETHER and the pictures.
 TOGETHER reports selector matches, full rectangles in the viewport, unobstructed centre hits,
 hidden counts, minimum displayed width and height in CSS pixels, and excursion beyond the viewport.
 With --together, edgeMisses counts in-view elements missing a hit near each edge midpoint.
 Reports update after scrolling settles. A miss is a clue: inspect overlays, clipping, hit regions
 and pointer-events in the actual view. These five samples cannot rule out partial obstruction.
 LAYOUT blocked lists visible control centres hit by unrelated floating layers. Try the next action while a status message is visible.
+LAYOUT covered text reports headings, captions and paragraphs whose text centre is under a floating layer.
+LAYOUT review reports sliced SVG view boxes and nested vertical scroll areas.
+A crop may be deliberate. Review the visible subject and scroll to the last item before deciding.
 Contrast is an estimate for opaque sRGB text against solid backgrounds. Check other surfaces visually.
 Like LAYOUT, this diagnostic uses
 console.error so capture tools show it even when they suppress informational logs.
 Confirm clipping and legibility visually.
 Writes a copy, _layout.html, that checks itself. Capture the copy at 1280, 390 and 360 wide, whole page, and after opening each dialog or step, with the browser command you already use.
-Every finding is outlined in red with a number on the picture and written to the browser console as LAYOUT (n) ... . Fix the cause in the source page, then run it again. Delete _layout.html at the end."""
-import json, os, re, sys
+Every finding is outlined in red with a number on the picture and written to the browser console as LAYOUT (n) ... . Fix the cause in the source page, then run it again. Delete generated copies at the end."""
+import argparse, json, os, re
 JS = r"""<script>(()=>{
-const selectors = []/*__TOGETHER__*/;
+const [selectors,reveal] = [[],null]/*__LAYOUT_TARGETS__*/;
 const identify=node=>node.id?'#'+node.id:node.localName+(node.classList[0]?'.'+node.classList[0]:'');
 const inspectControls=()=>{
-  const blocked=[];
-  for(const control of document.querySelectorAll('button,a[href],input,select,textarea,[role="button"],[contenteditable="true"]')){
+  const blocked=[],covered=[];
+  const controls='button,a[href],input,select,textarea,[role="button"],[contenteditable="true"]';
+  for(const control of document.querySelectorAll(controls+',h1,h2,h3,h4,h5,h6,p,figcaption,[role="heading"]')){
     if(control.matches(':disabled')||control.closest('[inert],[aria-hidden="true"]'))continue;
     if(control.checkVisibility&&!control.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
-    const r=control.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+    const isControl=control.matches(controls);
+    let r=control.getBoundingClientRect();
+    if(!isControl){
+      if(r.bottom<=0||r.top>=innerHeight||!control.textContent.trim())continue;
+      const text=document.createRange();
+      text.selectNodeContents(control);
+      r=text.getBoundingClientRect();
+    }
+    const x=r.left+r.width/2, y=r.top+r.height/2;
     if(r.width<3||r.height<3||x<0||x>=innerWidth||y<0||y>=innerHeight)continue;
     const front=document.elementFromPoint(x,y);
     if(!front||control.contains(front)||front.closest('label')?.control===control)continue;
     if(front.closest('dialog[open],[aria-modal="true"]')&&!control.closest('dialog[open],[aria-modal="true"]'))continue;
     for(let layer=front;layer&&!layer.contains(control);layer=layer.parentElement){
       if(!['fixed','sticky'].includes(getComputedStyle(layer).position))continue;
-      blocked.push({control:identify(control),overlay:identify(layer)});
+      if(isControl)blocked.push({control:identify(control),overlay:identify(layer)});
+      else covered.push({text:identify(control),overlay:identify(layer),y:Math.round(y)});
+
       break;
     }
   }
@@ -36,9 +53,45 @@ const inspectControls=()=>{
   if(blocked.length&&JSON.stringify(blocked)!==JSON.stringify(self.__layBlocked))
     console.error('LAYOUT blocked centres at '+innerWidth+' px '+JSON.stringify(blocked.slice(0,8)));
   self.__layBlocked=blocked;
+  // Leave changing pixel positions out of the log key while scrolling.
+  const summary=list=>JSON.stringify(list.map(({text,overlay})=>[text,overlay]));
+  if((self.__layCovered?.length||covered.length)&&summary(covered)!==summary(self.__layCovered||[]))
+    console.error('LAYOUT covered text at '+innerWidth+' px '+(covered.length?JSON.stringify(covered.slice(0,4)):'cleared'));
+  self.__layCovered=covered;
+};
+const inspectFrames=()=>{
+  const sliced=[],scroll=[];
+  for(const el of document.querySelectorAll('body *')){
+    if(el.namespaceURI==='http://www.w3.org/2000/svg'){
+      if(el.localName!=='svg'||el.ownerSVGElement||el.preserveAspectRatio.baseVal.meetOrSlice!==2||
+         el.preserveAspectRatio.baseVal.align===1)continue;
+      const view=el.viewBox.baseVal;
+      if(!view.width||!view.height||!el.clientWidth||!el.clientHeight)continue;
+      if(el.checkVisibility&&!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+      const aspect=el.clientWidth*view.height/(el.clientHeight*view.width);
+      const loss=Math.round(100*(1-Math.min(aspect,1/aspect)));
+      if(loss>0)sliced.push({element:identify(el.parentElement||el),loss});
+      continue;
+    }
+    if(!el.clientHeight||el.scrollHeight<=el.clientHeight+1)continue;
+    if(!['auto','scroll'].includes(getComputedStyle(el).overflowY))continue;
+    if(el.checkVisibility&&!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+    scroll.push({element:identify(el),remaining:el.scrollHeight-el.clientHeight});
+  }
+  const report={sliced,scroll};
+  const previous=self.__layReview;
+  if((previous||sliced.length||scroll.length)&&JSON.stringify(report)!==JSON.stringify(previous)){
+    const first=list=>list.slice(0,2).map(x=>x.element+' '+(x.loss?x.loss+'%':x.remaining+'px')).join(', ');
+    const notes=[];
+    if(sliced.length)notes.push('SVG slice '+sliced.length+' ('+first(sliced)+')');
+    if(scroll.length)notes.push('inner scroll '+scroll.length+' ('+first(scroll)+')');
+    console.error('LAYOUT review '+innerWidth+'px '+(notes.join(' / ')||'cleared'));
+  }
+  self.__layReview=report;
 };
 const sample=()=>{
   inspectControls();
+  inspectFrames();
   if(!selectors.length)return
   const sizeOrNull=n=>Number.isFinite(n)?Math.round(n*100)/100:null
   const items = selectors.map(selector=>{
@@ -84,7 +137,9 @@ const sample=()=>{
     if(changes.some(c=>c.target.closest?.(status)||Array.from(c.addedNodes).some(e=>e.matches?.(status))))later();
   }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','style']})
 }
-const run=()=>{document.querySelectorAll('[data-lay]').forEach(e=>e.remove());
+let markers;
+const run=()=>{
+markers?.remove();
 sample();
 const W=innerWidth,out=[],vis=e=>{if(!e.checkVisibility||!e.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false;const r=e.getBoundingClientRect();return r.width>1&&r.height>1},say=(e,r,m)=>{if(out.some(o=>o.e===e&&o.k===m.slice(0,9)))return;out.push({e,k:m.slice(0,9),r,m})};
 const nm=e=>'"'+(e.textContent||'').trim().replace(/\s+/g,' ').slice(0,24)+'"',box=n=>{const g=document.createRange();g.selectNodeContents(n);return g.getBoundingClientRect()};
@@ -128,15 +183,61 @@ if(document.documentElement.scrollWidth>W+1)say(document.body,{left:0,top:0,widt
 if(/^(ko|ja|zh)/.test(document.documentElement.lang)){const E=T.filter(({e})=>/^[A-Za-z0-9 ,.'’&\-—·:/]+$/.test(e.textContent.trim())&&(e.textContent.match(/[A-Za-z]{3,}/g)||[]).length>=2);if(E.length>2)say(E[0].e,E[0].r,`${E.length} decorative English lines on a page in another language: `+E.slice(0,6).map(x=>nm(x.e)).join(', '))}
 const rank=['page is','text touc','text over','text is c','hidden el','section h','only','text is'],pos=o=>{const i=rank.findIndex(k=>o.m.startsWith(k));return i<0?9:i};out.sort((a,b)=>pos(a)-pos(b));
 const G=[];for(const o of out){const g=G.find(x=>pos(x[0])===pos(o)&&pos(o)<9&&pos(o)!==5&&pos(o)!==6);g?g.push(o):G.push([o])}
-out.slice(0,40).forEach((o,i)=>{const d=document.createElement('div');d.dataset.lay=1;d.style.cssText=`position:absolute;z-index:2147483647;pointer-events:none;border:2px solid #f00;left:${o.r.left+scrollX}px;top:${o.r.top+scrollY}px;width:${o.r.width}px;height:${o.r.height}px;margin:0`;d.innerHTML=`<b style="position:absolute;left:0;top:0;background:#f00;color:#fff;font:700 13px/16px sans-serif;padding:0 4px">${i+1}</b>`;document.body.append(d)});
+// Clip annotations to the viewport width. Boxes for hidden overflow must not widen the page.
+if(out.length){
+  markers=document.createElement('div');
+  markers.dataset.lay=1;
+  markers.setAttribute('aria-hidden','true');
+  markers.style.cssText='all:initial;position:absolute;left:0;right:0;top:0;height:0;overflow-x:clip;z-index:2147483647;pointer-events:none';
+  out.slice(0,40).forEach((o,i)=>{
+    const d=document.createElement('div');
+    d.style.cssText=`all:initial;position:absolute;pointer-events:none;box-sizing:border-box;border:2px solid #f00;left:${o.r.left+scrollX}px;top:${o.r.top+scrollY}px;width:${o.r.width}px;height:${o.r.height}px`;
+    d.innerHTML=`<b style="all:initial;position:absolute;pointer-events:none;left:0;top:0;background:#f00;color:#fff;font:700 13px/16px sans-serif;padding:0 4px">${i+1}</b>`;
+    markers.append(d)
+  });
+  document.documentElement.append(markers)
+}
 const key=out.map(o=>o.m).join('|');if(key!==self.__lay){self.__lay=key;console.error(out.length?`LAYOUT at ${W} px: `+G.slice(0,12).map(g=>`(${out.indexOf(g[0])+1}) ${g[0].m}`+(g.length>1?` [and ${g.length-1} more: ${g.slice(1,5).map(x=>nm(x.e)).join(', ')}]`:'')).join(' ; '):`LAYOUT at ${W} px: nothing found`)}};
-addEventListener('load',()=>setTimeout(run,350));addEventListener('click',()=>setTimeout(run,250),true)})()</script>"""
+addEventListener('load',()=>setTimeout(()=>{
+  if(reveal){
+    let targets;
+    try{targets=document.querySelectorAll(reveal)}catch{}
+    if(targets?.length===1)targets[0].scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    else console.error('LAYOUT reveal expects one match, got '+(targets?.length??'invalid selector'));
+  }
+  run();
+},350));addEventListener('click',()=>setTimeout(run,250),true)})()</script>"""
 if __name__ == '__main__':
-    if len(sys.argv) != 2 and not (len(sys.argv) >= 4 and sys.argv[2] == '--together'):
-        sys.exit(__doc__)
-    selectors = json.dumps(sys.argv[3:]).replace('<', '\\u003c')
-    JS = JS.replace('[]/*__TOGETHER__*/', selectors)
-    s = open(sys.argv[1], encoding='utf-8').read(); o = os.path.join(os.path.dirname(sys.argv[1]), '_layout.html')
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('file')
+    parser.add_argument('--together', nargs='+', default=[], metavar='SELECTOR')
+    parser.add_argument('--reveal', metavar='SELECTOR')
+    args = parser.parse_args()
+    if args.reveal is not None:
+        if not args.reveal.strip():
+            parser.error('expected a non-empty selector')
+        if args.reveal not in args.together:
+            args.together.append(args.reveal)
+    directory = os.path.dirname(args.file)
+    copies = {os.path.join(directory, '_layout.html'): None}
+    if args.reveal:
+        copies[os.path.join(directory, '_layout-reveal.html')] = args.reveal
+    for path in copies:
+        if os.path.islink(path):
+            parser.error('diagnostic target is a symbolic link')
+        if os.path.exists(path):
+            if not os.path.isfile(path) or os.path.samefile(args.file, path) or os.stat(path).st_nlink > 1:
+                parser.error('cannot overwrite the source or a linked file')
+            with open(path, 'rb') as old:
+                if b'self.__layTogether=' not in old.read():
+                    parser.error('destination already contains an unrelated file: ' + path)
+    with open(args.file, encoding='utf-8') as f:
+        s = f.read()
     ends = list(re.finditer(r'</body\s*>', s, re.I|re.ASCII))
     i = ends[-1].start() if ends else len(s)
-    open(o, 'w', encoding='utf-8').write(s[:i] + JS + s[i:]); print('wrote', o, '- capture it at 1280, 390 and 360 wide, whole page, and read the LAYOUT line and the red boxes')
+    for path, reveal in copies.items():
+        targets = json.dumps([args.together, reveal]).replace('<', '\\u003c')
+        script = JS.replace('[[],null]/*__LAYOUT_TARGETS__*/', targets)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(s[:i] + script + s[i:])
+        print('wrote', path, '- capture and check LAYOUT and TOGETHER at the target widths')

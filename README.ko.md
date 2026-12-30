@@ -1,5 +1,11 @@
 # upper-flow
 
+> **0.44.1 실험판** · [기본 설치판 0.42.0](https://github.com/AnamKwon/upper-flow/tree/main)
+>
+> 제작 시간과 웹 파일 누락을 검사하는 실험판입니다. 아래 블라인드 점수는 이전 버전에서 나왔습니다. 기존 설치를 유지하려면 별도 프로필에서 시험하세요. 두 버전의 마켓플레이스 이름이 같습니다.
+>
+> 프롬프트에서 Upper Flow를 명시하면 제출 훅이 임시 폴더에 시각만 기록합니다. 요청문은 저장하지 않습니다. 도구가 이 기록을 읽을 수 없으면 작업 시작 명령을 실행한 시각부터 계산합니다.
+
 [English](README.md)
 
 Claude Code와 Codex에서 쓰는 플러그인입니다. 여섯 스킬이 코드, 웹, Blender 영상과 모델, 그림, 글쓰기의 계획과 제작을 돕습니다. 에이전트가 결과물을 열어 요구사항을 확인하고, 문제를 고친 뒤 최종 파일에서 다시 검사합니다.
@@ -8,15 +14,17 @@ Opus 5.6과 GPT-6.3 Astra의 실행 기록에서 관찰한 작업 순서를 바�
 
 ![같은 요청: Sonnet 5.6 단독, Sonnet 5.6 + 스킬, Opus 5.6 단독](docs/img/jukebox-sonnet.jpg)
 
-## 설치
+## 실험판 설치
 
 ```bash
+git clone --branch preview/0.44.1 --single-branch https://github.com/AnamKwon/upper-flow.git upper-flow-preview
+
 # Claude Code
-claude plugin marketplace add AnamKwon/upper-flow
+claude plugin marketplace add "$PWD/upper-flow-preview"
 claude plugin install upper-flow@upper-flow
 
 # Codex
-codex plugin marketplace add AnamKwon/upper-flow
+codex plugin marketplace add "$PWD/upper-flow-preview"
 codex plugin add upper-flow@upper-flow
 ```
 

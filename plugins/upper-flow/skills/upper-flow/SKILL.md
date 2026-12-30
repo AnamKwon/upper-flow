@@ -5,21 +5,27 @@ description: Plan, build, inspect and refine demanding original work. Use for Bl
 
 # Upper flow
 
-Start with the user's deliverable and constraints. Identify the decision that would be expensive to reverse. Get evidence for it early, then commit to a complete version. A plan is useful when it changes what you make or test. Keep the work itself in focus.
+Work from the requested outcome. Probe the highest-risk assumption early. Open only the relevant guide. Use the commands as written. Read helper source only to diagnose a failure. Batch independent checks, keep output short and isolate errors before retrying.
 
-For physics engines or simulated motion also read [physics](references/physics.md) for the relevant medium.
+- Code alone → [code](references/code.md). Prose and creative concepts → [writing](references/writing.md). Stop there. No timer or planning files.
+- Browser work centered on a human face → [interactive portrait](references/portrait.md) only. It includes framing, interaction, inspection and delivery.
+- Web product or site → [web](references/web.md). Poster or illustration → [poster](references/poster.md). Use the compact path below. Each guide includes inspection. Open the longer specialist skills only for an unresolved problem.
+- Models, animation or other visual work → the 3D and visual path below. If the task involves a physics engine, read the relevant part of [physics](references/physics.md).
 
-**Choose one path.** Code only → [code](references/code.md). Prose, scripts for performance, campaign ideas or creative concepts → [writing](references/writing.md). Both paths stop there. No visual timer, hook or extra planning files. For an interactive product follow the visual path and apply the code checks to complex logic.
+## Compact visual path
 
-## Visual work
+S is the scripts directory next to this file. Run helpers from the working directory. Use a private work folder if inspection notes already exist. Run `python3 S/done.py start MINUTES` with your first tool checks (omit MINUTES if unlimited). Use the original limit. Respect the earlier of the host deadline and the tool clock. Make the decisive working proof in the final medium. Inspect the result at audience size. Repair the main problem, reopen the same state and keep the better version. Reuse evidence for unchanged states. Repeat only for a specific remaining risk.
 
-Resolve scripts and linked skills from this file. Run commands with the work folder as the current directory. Use a private work folder for new visual work if the project already contains inspection notes. Read each stage when needed. Run documented helpers directly, inspect their source only if a detail is missing or something fails.
+Keep findings in `defects.md`. Mark actual checks and repairs `- [x]` with observed results, unresolved work `- [ ]`, minor accepted tradeoffs `- [~]` with reasons. Finish with `python3 S/done.py check FILE... --src SOURCE...` using the actual delivery (omit --src for a standalone page). Report verified behavior and any limitations. Stop here.
+
+## 3D and other visual work
+
+Resolve helpers from this file. Use the working directory and read stages as needed. Keep user files intact.
 
 1. Start `python3 scripts/done.py start MINUTES` (omit MINUTES without a limit). Probe available tools, assets, fonts and versions together. For existing work open the result first and go to step 3. For a Blender short with actors, camera alternatives or an event that needs a change of scale, follow [director](../upper-director/SKILL.md) now. It covers planning, the shot tests and the handoff to inspection and finish. Use other reference sections only for a specific construction problem. For a standalone Blender character or rig load [upper-character](../upper-character/SKILL.md) before planning.
-2. Plan in the medium. For a poster or illustration, begin with [two small compositions](references/poster.md). For a website, begin with the [working screen](references/web.md). For other visual work use [plan](../upper-plan/SKILL.md) and the relevant guide below. Make a small working version of the hardest part first. Look at it immediately. Decide what to keep, change one consequential choice and reopen the same state. Expand the design once the main effect works.
+2. Plan in the medium. Use [plan](../upper-plan/SKILL.md) and the relevant guide below. Make a small working version of the hardest part first. Look at it immediately. Decide what to keep, change one consequential choice and reopen the same state. Expand the design once the main effect works.
 3. [Inspect and repair](../upper-inspect/SKILL.md). Look for a way the main experience fails. Reopen that exact state after a repair. Keep the original if the new version loses something more important.
 4. [Finish](../upper-finish/SKILL.md). Recheck the delivered revision, including any late edits. Report verified outcomes and real limitations.
 
 - Models, renders, animation → [3D](references/3d.md). If Clay is available and Blender was not requested, use [Clay](references/clay.md).
 - A place as subject → [scene](references/scene.md) takes precedence for space and setting, then 3D for lighting and rendering.
-- For original illustration embedded in a web page → [pictures](references/pictures.md).

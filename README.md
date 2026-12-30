@@ -1,5 +1,11 @@
 # upper-flow
 
+> **0.44.1 preview** · [Stable 0.42.0](https://github.com/AnamKwon/upper-flow/tree/main)
+>
+> This preview checks elapsed time and missing web files. The blind scores below are for earlier versions. Both versions share a marketplace name. Use a separate profile to preserve a stable installation.
+>
+> When a request names Upper Flow, the submission hook stores only a timestamp in a private temporary directory. If that record is unavailable, the timer runs from the start command.
+
 [한국어](README.ko.md)
 
 Upper Flow is a plugin for Claude Code and Codex. Its six skills help an agent plan, build and check coding, web, Blender, illustration and writing projects. The agent opens the work, tests specific requirements and checks the files again after changes.
@@ -8,15 +14,17 @@ The workflow draws on observed actions in Opus 5.6 and GPT-6.3 Astra runs. Quali
 
 ![The same request: Sonnet 5.6 alone, Sonnet 5.6 with the skill, Opus 5.6 alone](docs/img/jukebox-sonnet.jpg)
 
-## Install
+## Install the preview
 
 ```bash
+git clone --branch preview/0.44.1 --single-branch https://github.com/AnamKwon/upper-flow.git upper-flow-preview
+
 # Claude Code
-claude plugin marketplace add AnamKwon/upper-flow
+claude plugin marketplace add "$PWD/upper-flow-preview"
 claude plugin install upper-flow@upper-flow
 
 # Codex
-codex plugin marketplace add AnamKwon/upper-flow
+codex plugin marketplace add "$PWD/upper-flow-preview"
 codex plugin add upper-flow@upper-flow
 ```
 

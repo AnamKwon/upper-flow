@@ -1,6 +1,17 @@
 {
-  "description": "After done.py start, offer one early visual review and check unfinished work at Stop.",
+  "description": "Time explicit Upper Flow requests, offer one visual review and check active jobs at Stop.",
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -S \"${CLAUDE_PLUGIN_ROOT}/skills/upper-flow/scripts/done.py\" requested",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
